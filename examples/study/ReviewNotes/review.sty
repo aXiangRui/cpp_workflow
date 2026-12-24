@@ -1,0 +1,379 @@
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{review}[2026/12/24 Reusable review notes style]
+
+\newif\ifreviewcompact
+\reviewcompactfalse
+\newif\ifreviewanswers
+\reviewanswerstrue
+\DeclareOption{compact}{\reviewcompacttrue}
+\DeclareOption{noanswers}{\reviewanswersfalse}
+\ProcessOptions\relax
+
+\RequirePackage{geometry}
+\RequirePackage{amsmath,amssymb,mathtools}
+\RequirePackage{graphicx}
+\RequirePackage{booktabs}
+\RequirePackage{enumitem}
+\RequirePackage{microtype}
+\RequirePackage{needspace}
+\RequirePackage{xcolor}
+\RequirePackage{tcolorbox}
+\tcbuselibrary{breakable,skins}
+\RequirePackage{comment}
+\RequirePackage{fancyhdr}
+\RequirePackage{hyperref}
+
+% Latin prose and numerals only. Math and verbatim keep their own fonts.
+\setmainfont{TeX Gyre Heros}[Scale=0.94]
+\setsansfont{TeX Gyre Heros}[Scale=0.94]
+
+% Use the locally installed Source Han Sans when available. Only the used
+% glyph subset is embedded into the PDF; other machines fall back to ctex's
+% normal font configuration when this local path does not exist.
+\IfFileExists{C:/Users/11056/AppData/Local/Microsoft/Windows/Fonts/SourceHanSansSC-Regular-2.otf}{%
+  \IfFileExists{C:/Users/11056/AppData/Local/Microsoft/Windows/Fonts/SourceHanSansSC-Bold-2.otf}{%
+    \setCJKmainfont[
+      Path={C:/Users/11056/AppData/Local/Microsoft/Windows/Fonts/},
+      UprightFont={SourceHanSansSC-Regular-2.otf},
+      BoldFont={SourceHanSansSC-Bold-2.otf}
+    ]{SourceHanSansSC-Regular-2.otf}
+    \setCJKsansfont[
+      Path={C:/Users/11056/AppData/Local/Microsoft/Windows/Fonts/},
+      UprightFont={SourceHanSansSC-Regular-2.otf},
+      BoldFont={SourceHanSansSC-Bold-2.otf}
+    ]{SourceHanSansSC-Regular-2.otf}
+  }{}
+}{}
+
+\geometry{
+  a4paper,
+  left=22mm,
+  right=22mm,
+  top=21mm,
+  bottom=22mm,
+  headheight=23pt
+}
+
+\ifreviewcompact
+  \geometry{left=17mm,right=17mm,top=18mm,bottom=19mm}
+  \setlength{\parindent}{1.5em}
+  \setlength{\parskip}{0.1em}
+  \setlist[itemize]{leftmargin=1.5em,itemsep=0.05em,topsep=0.15em}
+  \setlist[enumerate]{leftmargin=1.7em,itemsep=0.05em,topsep=0.15em}
+\fi
+
+% Keep the old warning colour name available for existing chapters.
+\definecolor{ReviewBlue}{HTML}{0E5384}
+\definecolor{ReviewRed}{HTML}{B71C1C}
+\colorlet{ReviewMagenta}{ReviewRed}
+\definecolor{ReviewTeal}{HTML}{167C78}
+\definecolor{ReviewInk}{HTML}{000000}
+
+\colorlet{ReviewRule}{ReviewBlue}
+\AtBeginDocument{\color{ReviewInk}}
+
+% Table-style panels: a top rule, a title separator, and a bottom rule.
+\newcommand{\reviewtableheading}[2]{%
+  \noindent\textbf{\color{#1}#2}\par\vspace{0.6mm}
+  {\color{#1}\hrule height 0.35pt}\vspace{0.9mm}
+}
+\tcbset{
+  reviewtablebase/.style={
+    enhanced,
+    breakable,
+    frame hidden,
+    colback=white,
+    boxrule=0pt,
+    arc=0pt,
+    boxsep=0pt,
+    coltext=ReviewInk,
+    left=0pt,
+    right=0pt,
+    top=2.0mm,
+    bottom=2.0mm,
+    before skip=1.7mm,
+    after skip=1.7mm
+  },
+  reviewtableblue/.style={
+    reviewtablebase,
+    borderline north={1.1pt}{0pt}{ReviewBlue},
+    borderline south={1.1pt}{0pt}{ReviewBlue}
+  },
+  reviewtableteal/.style={
+    reviewtablebase,
+    borderline north={1.1pt}{0pt}{ReviewTeal},
+    borderline south={1.1pt}{0pt}{ReviewTeal}
+  },
+  reviewtablemagenta/.style={
+    reviewtablebase,
+    borderline north={1.1pt}{0pt}{ReviewMagenta},
+    borderline south={1.1pt}{0pt}{ReviewMagenta}
+  }
+}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=ReviewBlue,
+  urlcolor=ReviewTeal,
+  citecolor=ReviewTeal,
+  pdftitle={期末复习资料},
+  pdfauthor={}
+}
+
+% OpenAI mark, simplified from Simple Icons 13.21.0 (icons/openai.svg).
+% The six identical lobes and cutouts keep the mark vector-only at any size.
+\newcommand{\reviewopenailogo}{%
+  \begin{tikzpicture}[x=.2mm,y=-.2mm,baseline=-1.2mm]
+    \fill[ReviewInk] (-7.02,-7.82)
+      .. controls (-5.57,-12.25) and (.14,-13.46) .. (3.26,-9.99)
+      .. controls (7.82,-10.95) and (11.73,-6.61) .. (10.28,-2.17)
+      .. controls (13.39,1.30) and (11.59,6.85) .. (7.02,7.82)
+      .. controls (5.57,12.25) and (-.14,13.46) .. (-3.26,9.99)
+      .. controls (-7.82,10.95) and (-11.73,6.61) .. (-10.28,2.17)
+      .. controls (-13.39,-1.30) and (-11.59,-6.85) .. (-7.02,-7.82) -- cycle;
+    \foreach \a in {0,60,...,300}{%
+      \fill[white,rotate=\a] (-3.69,.86) -- (-5.75,-.34) -- (-5.75,-5.93)
+        .. controls (-5.75,-9.74) and (-1.31,-11.82) .. (1.62,-9.38)
+        -- (-3.30,-6.54) .. controls (-3.55,-6.39) and (-3.69,-6.15) .. (-3.69,-5.86) -- cycle;
+    }
+    \fill[white] (0,-3) -- (2.598,-1.5) -- (2.598,1.5) -- (0,3) -- (-2.598,1.5) -- (-2.598,-1.5) -- cycle;
+  \end{tikzpicture}%
+}
+\newcommand{\reviewbooklogo}{%
+  \begin{tikzpicture}[x=1mm,y=1mm,baseline=.7mm,draw=ReviewBlue,line width=.8pt,line cap=round,line join=round]
+    \draw (0,3.8) .. controls (1.2,3.85) and (2,3.55) .. (2.9,3)
+      .. controls (3.8,3.55) and (4.6,3.85) .. (5.8,3.8) -- (5.8,.7)
+      .. controls (4.7,.75) and (3.8,.5) .. (2.9,0)
+      .. controls (2,.5) and (1.1,.75) .. (0,.7) -- cycle;
+    \draw (2.9,3) -- (2.9,0);
+    \fill[ReviewBlue] (4,3.57) -- (4,2.05) -- (4.4,2.4) -- (4.8,2.05) -- (4.8,3.74) -- cycle;
+  \end{tikzpicture}%
+}
+% Per-document credits. Resolve display names once, including aliases.
+\definecolor{ReviewCredit}{HTML}{343A40}
+\definecolor{ReviewJoin}{HTML}{757C84}
+\definecolor{ReviewSky}{HTML}{007FFF}
+\IfFileExists{assets/fonts/Parisienne-Regular.ttf}{%
+  \newfontfamily\ReviewSignatureFont[Path=assets/fonts/]{Parisienne-Regular.ttf}%
+}{%
+  \newcommand{\ReviewSignatureFont}{\sffamily\bfseries\itshape}%
+  \PackageWarning{review}{Parisienne font missing. Using bold italic for the wordmark}%
+}
+\ExplSyntaxOn
+\prop_new:N \g_review_names_prop
+\prop_new:N \g_review_icons_prop
+\seq_new:N \g_review_keys_seq
+\seq_new:N \l_review_participants_seq
+\tl_new:N \l_review_author_tl
+\tl_new:N \l_review_id_tl
+\tl_new:N \l_review_logo_tl
+\tl_new:N \l_review_path_tl
+\bool_new:N \l_review_override_bool
+\box_new:N \l_review_credit_box
+\NewDocumentCommand \ReviewDeclareAI { m m m m } {
+  \seq_gput_right:Nn \g_review_keys_seq {#1}
+  \clist_map_inline:nn {#1,#2,#4} {
+    \prop_gput:Nen \g_review_names_prop {\str_lowercase:n {##1}} {#2}
+  }
+  \prop_gput:Nnn \g_review_icons_prop {#2} {#3}
+}
+\NewDocumentCommand \ReviewAuthor {m} {\tl_set:Nn \l_review_author_tl {#1}}
+\cs_new:Npn \ReviewAuthorName {\tl_use:N \l_review_author_tl}
+\NewDocumentCommand \ReviewWordmark {} {
+  {\normalfont\ReviewSignatureFont\fontsize{11pt}{13pt}\selectfont\color{ReviewSky}\ReviewAuthorName\/}
+}
+\NewDocumentCommand \ReviewModelID {m} {\tl_set:Nn \l_review_id_tl {#1}}
+\NewDocumentCommand \ReviewAI {m} {
+  \seq_clear:N \l_review_participants_seq
+  \bool_set_false:N \l_review_override_bool
+  \clist_map_inline:nn {#1} {
+    \prop_get:NeNTF \g_review_names_prop {\str_lowercase:n {##1}} \l_tmpa_tl
+      {\seq_put_right:NV \l_review_participants_seq \l_tmpa_tl}
+      {\seq_put_right:Nn \l_review_participants_seq {##1}}
+  }
+  \seq_remove_duplicates:N \l_review_participants_seq
+}
+\NewDocumentCommand \ReviewAILogo {m} {
+  \bool_set_true:N \l_review_override_bool
+  \tl_set:Nn \l_review_logo_tl {#1}
+}
+\cs_new_protected:Npn \review_icon:n #1 {
+  \prop_get:NnNF \g_review_icons_prop {#1} \l_review_path_tl
+    {\tl_clear:N \l_review_path_tl}
+  \bool_if:NT \l_review_override_bool {
+    \tl_if_empty:NTF \l_review_logo_tl {\tl_clear:N \l_review_path_tl}
+      {\int_compare:nNnT {\seq_count:N \l_review_participants_seq} = {1}
+        {\tl_set_eq:NN \l_review_path_tl \l_review_logo_tl}}
+  }
+  \tl_if_empty:NF \l_review_path_tl {
+    \IfFileExists{\l_review_path_tl}{
+      \raisebox{-.87mm}{\includegraphics[width=4.1mm,height=4.1mm,keepaspectratio]{\l_review_path_tl}}
+      \hspace{1.25mm}
+    }{}
+  }
+}
+\NewDocumentCommand \ReviewCredit {} {
+  \group_begin:
+  \normalfont\sffamily\fontsize{9}{11}\selectfont\color{ReviewCredit}
+  \seq_map_indexed_inline:Nn \l_review_participants_seq {
+    \int_compare:nNnT {##1} > {1} {\hspace{1.7mm}{\color{ReviewJoin}·}\hspace{1.7mm}}
+    \review_icon:n {##2} ##2
+  }
+  \tl_if_empty:NF \l_review_author_tl {
+    \seq_if_empty:NF \l_review_participants_seq {\hspace{1.5mm}{\color{ReviewJoin}\&}\hspace{1.5mm}}
+    \ReviewWordmark
+  }
+  \group_end:
+}
+\cs_new_protected:Npn \reviewfooterlogo {
+  \hbox_set:Nn \l_review_credit_box {\ReviewCredit}
+  \dim_compare:nNnTF {\box_wd:N \l_review_credit_box} > {\headwidth-14mm}
+    {\resizebox{\dimexpr\headwidth-14mm\relax}{!}{\box_use:N \l_review_credit_box}}
+    {\box_use:N \l_review_credit_box}
+}
+\AddToHook{begindocument/before}{
+  \hypersetup{pdfauthor={\tl_use:N \l_review_author_tl}}
+  \tl_set:Ne \l_tmpa_tl {\seq_use:Nn \l_review_participants_seq {,~}}
+  \tl_if_empty:NF \l_review_id_tl {
+    \tl_if_empty:NF \l_tmpa_tl {\tl_put_right:Nn \l_tmpa_tl {,~}}
+    \tl_put_right:NV \l_tmpa_tl \l_review_id_tl
+  }
+  \tl_if_empty:NF \l_tmpa_tl {\exp_args:Ne \hypersetup {pdfkeywords={\l_tmpa_tl}}}
+}
+\ExplSyntaxOff
+\ReviewAuthor{Renéctor}
+\InputIfFileExists{ai-presets.def}{}{}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{ReviewInk}\leftmark}
+\fancyhead[R]{\small\color{ReviewInk}期末复习资料}
+\fancyfoot[L]{\reviewfooterlogo}
+\fancyfoot[R]{\small\color{ReviewInk}\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\headrule}{\hbox to\headwidth{\color{ReviewBlue}\leaders\hrule height \headrulewidth\hfill}}
+\renewcommand{\sectionmark}[1]{\markboth{\thesection\quad #1}{}}
+
+\setlist[itemize]{leftmargin=1.8em,itemsep=0.2em,topsep=0.3em}
+\setlist[enumerate]{leftmargin=2em,itemsep=0.2em,topsep=0.3em}
+
+\setlength{\parindent}{2em}
+\setlength{\parskip}{0.25em}
+
+\ctexset{
+  section={
+    format=\Large\bfseries\color{ReviewBlue},
+    name={,、},
+    number=\chinese{section},
+    beforeskip=1.3em,
+    afterskip=0.6em
+  },
+  subsection={
+    format=\large\bfseries\color{ReviewTeal},
+    beforeskip=1em,
+    afterskip=0.35em
+  },
+  subsubsection={
+    format=\normalsize\bfseries\color{ReviewInk},
+    beforeskip=0.7em,
+    afterskip=0.2em
+  }
+}
+
+% A small separator for the opening page of each major chapter.
+\newcommand{\reviewrule}{\par\noindent{\color{ReviewBlue}\rule{\linewidth}{0.8pt}}\par}
+
+\newtcolorbox{knowledgebox}[1][知识点总结]{
+  reviewtableblue,
+  before upper={\reviewtableheading{ReviewBlue}{#1}}
+}
+
+% Group several closely related notes under one outer rule. Inside the group,
+% use \reviewtableheading for lightweight subheadings instead of nested boxes.
+\newtcolorbox{reviewgroup}{
+  reviewtableblue
+}
+
+\newtcolorbox{definitionbox}[1][定义]{
+  reviewtableblue,
+  before upper={\reviewtableheading{ReviewBlue}{#1}}
+}
+
+\newtcolorbox{exambox}[1][考点]{
+  reviewtableteal,
+  before upper={\reviewtableheading{ReviewTeal}{#1}}
+}
+
+\newtcolorbox{mistakebox}[1][易错点]{
+  reviewtablemagenta,
+  before upper={\reviewtableheading{ReviewMagenta}{#1}}
+}
+
+\newtcolorbox{memorybox}[1][一句话记忆]{
+  reviewtableteal,
+  before upper={\reviewtableheading{ReviewTeal}{#1}}
+}
+
+\newtcolorbox{examplebox}[1][例题]{
+  reviewtableblue,
+  before upper={\reviewtableheading{ReviewBlue}{#1}}
+}
+
+\newtcolorbox{algorithmbox}[1][算法步骤]{
+  reviewtableteal,
+  before upper={\reviewtableheading{ReviewTeal}{#1}}
+}
+
+% A tabular supplies its own three booktabs rules. Keep its caption on the
+% same page and do not draw any additional rules around it.
+\newtcolorbox{comparisonbox}[1][对比总结]{
+  reviewtablebase,unbreakable,top=0pt,bottom=0pt,before skip=3.5mm,
+  before upper={\noindent\important{#1}\par\smallskip\noindent\ignorespaces}
+}
+
+% For a note adjacent to a ruled table or panel, use whitespace and a
+% coloured heading instead of adding another pair of bordering rules.
+\newtcolorbox{reviewnote}[2][ReviewTeal]{
+  reviewtablebase,top=0pt,bottom=0pt,before skip=3.5mm,
+  before upper={\noindent\textbf{\color{#1}#2}\par\nobreak\noindent\ignorespaces}
+}
+
+\newtcolorbox{theorembox}[1][定理]{
+  reviewtableblue,
+  before upper={\reviewtableheading{ReviewBlue}{#1}}
+}
+
+\newtcolorbox{proofbox}[1][证明思路]{
+  reviewtableblue,
+  before upper={\reviewtableheading{ReviewBlue}{#1}}
+}
+
+\ifreviewanswers
+  \newtcolorbox{answerbox}[1][参考答案]{
+    reviewtableteal,
+    before upper={\reviewtableheading{ReviewTeal}{#1}}
+  }
+\else
+  \excludecomment{answerbox}
+\fi
+
+\newcommand{\important}[1]{\textbf{\color{ReviewBlue}#1}}
+\newcommand{\keyword}[1]{\textbf{\color{ReviewTeal}#1}}
+\newcommand{\wrong}[1]{\textbf{\color{ReviewMagenta}#1}}
+
+\newcommand{\reviewtitle}[3]{
+  \begin{center}
+    {\Huge\bfseries\color{ReviewBlue} #1\par}
+    \vspace{0.5em}
+    {\large\color{ReviewInk} #2\par}
+    \vspace{0.8em}
+    {\normalsize #3\par}
+  \end{center}
+  \reviewrule
+}
+
+% Switch to a denser two-column layout after the title and table of contents.
+% Use \reviewtwocolumn before the first chapter when needed.
+\newcommand{\reviewtwocolumn}{\clearpage\twocolumn}
+\newcommand{\reviewonecolumn}{\clearpage\onecolumn}
+
+\endinput

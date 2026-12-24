@@ -1,0 +1,12 @@
+# CMake build trees
+/build/
+/build-*/
+/cmake-build-*/
+/install/
+
+# IDE metadata
+.vscode/
+.idea/
+
+# Generated environment recovery records
+/acl-recovery/

@@ -1,0 +1,92 @@
+% !TeX program = xelatex
+% 复制本文件后，按课程内容填写各个章节。
+\documentclass[UTF8,11pt]{ctexart}
+\usepackage{review}
+
+% ====== 课程信息 ======
+\ReviewAI{} % 由工作流填写，例如 \ReviewAI{DeepSeek,Claude}
+\newcommand{\ReviewCourse}{请填写课程名称}
+\newcommand{\ReviewDate}{\today}
+\newcommand{\ReviewTitle}{期末复习资料}
+% =====================
+
+\begin{document}
+
+\reviewtitle{\ReviewTitle}{课程名称：\ReviewCourse}{整理日期：\ReviewDate}
+
+\tableofcontents
+\newpage
+
+% 内容较多时，可以取消下一行注释切换为双栏冲刺版。
+% \reviewtwocolumn
+
+\section{第一章名称}
+
+\subsection{核心概念}
+
+这里写本节的基本概念、背景和必要公式。
+
+\begin{reviewgroup}
+  \reviewtableheading{ReviewBlue}{定义}
+  这里写定义、成立条件和结论。
+
+  \reviewtableheading{ReviewBlue}{知识点总结}
+  这里写需要掌握的核心知识点。
+\end{reviewgroup}
+
+\begin{reviewnote}{考点}
+  \begin{itemize}[nosep]
+    \item 这里写考点一。
+    \item 这里写考点二。
+  \end{itemize}
+\end{reviewnote}
+
+\begin{mistakebox}
+  这里写容易混淆、容易漏条件或容易算错的地方。
+\end{mistakebox}
+
+\begin{reviewnote}{一句话记忆}
+  一句话记忆：这里写最短的记忆线索。
+\end{reviewnote}
+
+\subsection{公式与推导}
+
+重要公式可以直接保留 LaTeX 数学环境：
+
+\[
+  \text{在这里填写你的公式。}
+\]
+
+\begin{theorembox}
+  这里写定理、性质或重要结论。
+\end{theorembox}
+
+\begin{reviewnote}[ReviewBlue]{证明思路}
+  这里写证明思路、推导过程或关键步骤。
+\end{reviewnote}
+
+\section{例题与自测}
+
+\begin{examplebox}[例题]
+  \textbf{题目：} 这里写题目。
+
+  \textbf{解：} 这里写解题过程。
+\end{examplebox}
+
+\begin{reviewnote}[ReviewBlue]{自测题}
+  这里写只看题目就能独立完成的练习。
+\end{reviewnote}
+
+\begin{answerbox}
+  这里写参考答案。若在导言区启用 `noanswers` 选项，本框会自动隐藏。
+\end{answerbox}
+
+\section{复习清单}
+
+\begin{enumerate}[nosep]
+  \item 我能否用自己的话解释本章核心概念？
+  \item 我能否写出关键公式并解释每个符号？
+  \item 我能否独立完成一道典型题？
+\end{enumerate}
+
+\end{document}

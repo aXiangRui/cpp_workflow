@@ -1,0 +1,16 @@
+% !TeX program = xelatex
+\documentclass[UTF8,11pt]{ctexart}
+\usepackage{review}
+\ReviewAI{@@AI@@}
+\ReviewModelID{@@MODEL@@}
+\newcommand{\ReviewCourse}{数据结构}
+\newcommand{\ReviewTitle}{期末复习资料}
+\hypersetup{pdftitle={\ReviewCourse{} · @@TITLE@@}}
+\fancyhead[L]{\small\ReviewCourse}
+
+\begin{document}
+\reviewtitle{\ReviewTitle}{\ReviewCourse}{知识库条目\quad\texttt{@@SOURCE@@}\qquad\today}
+
+\section{@@TITLE@@}
+@@BODY@@
+\end{document}

@@ -1,0 +1,3 @@
+# Preserve embedded fonts and PDF streams on Windows checkouts.
+*.pdf binary
+*.ttf binary

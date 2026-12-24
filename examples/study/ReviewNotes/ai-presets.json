@@ -1,0 +1,30 @@
+{
+  "author": "Renéctor",
+  "defaultAI": [],
+  "presets": {
+    "chatgpt":  {"name": "ChatGPT",  "logo": "assets/logos/chatgpt.pdf"},
+    "deepseek": {"name": "DeepSeek", "logo": "assets/logos/deepseek.pdf"},
+    "claude":   {"name": "Claude",   "logo": "assets/logos/claude.pdf"},
+    "gemini":   {"name": "Gemini",   "logo": "assets/logos/gemini.pdf"},
+    "qwen":     {"name": "Qwen",     "logo": "assets/logos/qwen.pdf", "aliases": ["通义千问", "千问"]},
+    "kimi": {"name": "Kimi", "logo": "assets/logos/kimi.pdf", "aliases": ["月之暗面"]},
+    "doubao": {"name": "豆包", "logo": "assets/logos/doubao.pdf"},
+    "glm": {"name": "GLM", "logo": "assets/logos/glm.pdf", "aliases": ["智谱", "智谱清言", "zhipu", "ChatGLM"]},
+    "minimax": {"name": "MiniMax", "logo": "assets/logos/minimax.pdf"},
+    "ernie": {"name": "文心一言", "logo": "assets/logos/ernie.pdf", "aliases": ["wenxin", "文心"]},
+    "hunyuan": {"name": "腾讯混元", "logo": "assets/logos/hunyuan.pdf", "aliases": ["混元"]},
+    "spark": {"name": "讯飞星火", "logo": "assets/logos/spark.pdf", "aliases": ["星火"]},
+    "grok": {"name": "Grok", "logo": "assets/logos/grok.pdf"},
+    "perplexity": {"name": "Perplexity", "logo": "assets/logos/perplexity.pdf"},
+    "mistral": {"name": "Mistral", "logo": "assets/logos/mistral.pdf"},
+    "llama": {"name": "Llama", "logo": "assets/logos/llama.pdf", "aliases": ["Meta Llama"]},
+    "gemma": {"name": "Gemma", "logo": "assets/logos/gemma.pdf"},
+    "copilot": {"name": "Microsoft Copilot", "logo": "assets/logos/copilot.pdf"},
+    "codex": {"name": "Codex", "logo": "assets/logos/codex.pdf"},
+    "claudecode": {"name": "Claude Code", "logo": "assets/logos/claudecode.pdf"},
+    "githubcopilot": {"name": "GitHub Copilot", "logo": "assets/logos/githubcopilot.pdf"},
+    "cursor": {"name": "Cursor", "logo": "assets/logos/cursor.pdf"},
+    "notebooklm": {"name": "NotebookLM", "logo": "assets/logos/notebooklm.pdf"},
+    "ollama": {"name": "Ollama", "logo": "assets/logos/ollama.pdf"}
+  }
+}

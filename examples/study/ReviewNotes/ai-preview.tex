@@ -1,0 +1,22 @@
+% !TeX program = xelatex
+\documentclass[UTF8,11pt]{ctexart}
+\usepackage{review}
+\hypersetup{pdftitle={\ReviewAuthorName{} 联合署名预设}}
+\fancyhead[L]{\small\ReviewWordmark}
+\fancyhead[R]{\small 联合署名预设}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0pt}
+\newcommand{\rowdemo}[1]{\par\noindent\makebox[\linewidth][l]{\rule[-2mm]{0pt}{7.8mm}\begingroup\ReviewAI{#1}\ReviewCredit\endgroup\hfill{\footnotesize\ttfamily\color{ReviewCredit}#1}}\par}
+\newcommand{\rowtitle}[1]{\par\vspace{3.4mm}{\large\bfseries\color{ReviewTeal}#1}\par\vspace{1mm}{\color{ReviewTeal!35}\hrule}\vspace{1.1mm}}
+\begin{document}
+{\Huge\bfseries\color{ReviewBlue}页脚署名预览}\par\vspace{3mm}
+左侧为实际署名，右侧为工作流可传入的键名。\par
+\rowtitle{常用模型与助手}
+\rowdemo{chatgpt}\rowdemo{deepseek}\rowdemo{claude}\rowdemo{gemini}\rowdemo{qwen}
+\rowdemo{kimi}\rowdemo{doubao}\rowdemo{glm}\rowdemo{minimax}\rowdemo{ernie}\rowdemo{hunyuan}\rowdemo{spark}
+\rowdemo{grok}\rowdemo{perplexity}\rowdemo{mistral}\rowdemo{llama}\rowdemo{gemma}\rowdemo{copilot}
+\rowtitle{编程、研究与本地运行工具}
+\rowdemo{codex}\rowdemo{claudecode}\rowdemo{githubcopilot}\rowdemo{cursor}\rowdemo{notebooklm}\rowdemo{ollama}
+\rowtitle{多个参与者}
+\rowdemo{deepseek,claude,qwen}
+\end{document}
