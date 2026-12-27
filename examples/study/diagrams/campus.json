@@ -1,0 +1,18 @@
+{
+  "type": "topology",
+  "title": "园区网络的分层连接",
+  "nodes": [
+    {"id": "core", "label": "核心交换机", "role": "primary"},
+    {"id": "a", "label": "教学楼汇聚交换机", "role": "focus"},
+    {"id": "b", "label": "图书馆汇聚交换机", "role": "focus"},
+    {"id": "a1", "label": "教室接入"},
+    {"id": "a2", "label": "实验室接入"},
+    {"id": "b1", "label": "阅览室接入"},
+    {"id": "b2", "label": "自习室接入"}
+  ],
+  "edges": [
+    {"from": "core", "to": "a"}, {"from": "core", "to": "b"},
+    {"from": "a", "to": "a1"}, {"from": "a", "to": "a2"},
+    {"from": "b", "to": "b1"}, {"from": "b", "to": "b2"}
+  ]
+}

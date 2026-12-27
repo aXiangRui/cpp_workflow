@@ -1,20 +1,66 @@
 # 个人学习系统 · Task 实现清单
 
-**下一步先接入 SQLite，跑通按知识点查题，再做 `QuizTask` 和 `GradeTask`。** 第一个目标是把两道递归题写入本地题库，关闭并重新打开数据库后，仍能按知识点查到它们。
+**PPTX → PDF 已支持离线逐页提纲。** 运行方式见[学习示例](<../examples/study/README.md>)，设计见[接口设计 02](<API-02.md>)（[PDF 版](<API-02.pdf>)）。
 
-共规划 15 个学习节点。下方复选框记录代码和本地测试进度。已实现节点列出当前的 `Context` 键，待开发节点的字段名是设计建议，落地时按实际接口更新。四则运算和用户自定义扩展单独列在末尾。
+共规划 16 个学习节点。下方复选框记录代码和本地测试进度。已实现节点列出当前的 `Context` 键，待开发节点的字段名是设计建议，落地时按实际接口更新。四则运算和用户自定义扩展单独列在末尾。
+
+长期规划见[通用与特用节点库](<NODE-LIBRARY.md>)，含 19 个通用节点、52 个特用节点和[课件分节迭代方案](<NODE-LIBRARY.md#课件分节迭代>)。两份清单有重叠，开发进度以本页为准。
+
+本轮优先按[复习资料整合分工](<NODE-LIBRARY.md#复习资料整合分工>)推进。先用三个小节验证正文编写、顺序汇总和 PDF 排版，再扩大到整章。节点库的长期分类不代表本轮都要开发。
+
+## P0 · 从课件生成复习讲义
+
+- [x] **[DocumentImportTask](<../examples/study/tasks/document_import_task.cpp>) · 导入课件**。`input_path` → `documents`。支持文字型 PPTX，保留幻灯片顺序、标题、要点、表格和原页码。标记图片页。旧版 `.ppt` 提示转换。
+- [x] **[ReviewNotesTask](<../examples/study/tasks/review_notes_task.hpp>) · 整理复习内容**。`documents` → `knowledge`。按页整理，普通段落同页去重，标出来源，输出 `Knowledge{id, text}`。`ReviewTask` 仍只负责评分后的错因复核。
+- [x] **接入现有 `MaterialTask`**。从输入路径建图，以文件名标注来源。[专项测试](<../tests/study/test_slides.py>)覆盖页码、中文、同名文件保护及失败清理。保留原有笔记入口。
+- [x] **可选模型分析 `--boost`**。单次请求生成带原页码的重点、易错点、自测题与参考答案，保留逐页提纲。已通过本机模拟服务测试。
+- [x] **课件讲义排版**。按相邻同题页整理正文，区分段落、编号、图示和多列表格。LaTeX 与 Typst 共用[讲义结构](<../examples/study/slide_notes.py>)，长讲义支持简明目录。
+- [x] **[IterationTask](<../include/tasks/iteration_task.hpp>) · 顺序迭代**。每项执行独立子图并按序收集，支持取消和失败定位。见[核心测试](<../tests/core/iteration_tests.cpp>)。
+- [x] **[SectionNotesTask](<../examples/study/tasks/section_notes_task.hpp>) · 分章节整理**。`--sections` 按连续编号与页数限制分节，逐节整理后合并。叠加 `--boost` 时逐节校验引用，仅向有正文的小节发起请求。见[使用说明](<../examples/study/README.md#按章节整理>)。
+- [x] **单节接口与联调样例**。已提供 [SectionInput 和 SectionDraft](<../examples/study/tasks/lecture.hpp>) 与[三节模拟测试](<../tests/study/test_slides.py>)，包含不连续页、表格和待核对图示。
+- [ ] **项目作者 · 章节迭代接入**。复用 `IterationTask`，将 `SectionNotesTask` 中的单节处理替换为可注入的编写子图。先用本地假数据验证顺序、隔离、取消和失败定位。
+- [x] **助手 · 单节编写与排版**。[独立入口 `--lecture`](<../examples/study/README.md#整章讲义>) 直接复用主项目的顺序迭代节点。`LectureNoteWriter` 校验结构化内容，`MaterialTask` 根据 `knowledge` 和 `lecture` 排出正文、表格、重点框、自测和参考答案。
+- [x] **助手 · 教学规划与核对**。[OverviewTask 与 SyllabusTask](<../examples/study/tasks/teaching_plan.hpp>) 按学习目标组织全章，记录取舍和图页归属。[审阅与修订](<../examples/study/tasks/teaching_review.hpp>) 保留初稿，按块检查替换条件。[讲义图](<../examples/study/tasks/lecture.cpp>) 汇总引用缺口并导出图文讲义。经典模式仍检查逐点覆盖。实际讲解是否正确充分还需人工核实。
+- [ ] **双方 · 整章验收**。验证原有离线入口、分节整合与输出质量。原有例题提取、复杂插图重绘及 OCR 后续按课件需要扩展。
+
+## 图片与教学插图
+
+入口与依赖见[图片命令说明](<../examples/study/README.md#课件插图与重绘>)和[图片任务接口](<../examples/study/tasks/image_tasks.hpp>)。
+
+- [x] `ImageExtractTask` 从可见课件页提取图像，`DocumentRenderTask` 处理复杂页并回退到可用原图。已用课件同源 PDF 验证页码映射。
+- [x] `ImageAnalyzeTask` 逐页调用视觉模型，说明进入 `documents`，供讲义编写和排版使用。
+- [x] `DiagramRenderTask` 从本机 JSON 或视觉结果生成五类矢量示意图，支持 PDF 与 SVG。
+- [x] `ImageGenerationTask` 用独立提示词生成 PNG。视觉与生图均已用本机模拟接口验证。
+- [ ] 在有独立 LibreOffice 的机器上实测自动转换。使用允许上传的样例验收真实模型的读图、重绘和生图质量。
 
 ## 已接入的学习节点
 
 - [x] **[KnowledgeBaseTask](<../examples/study/tasks/knowledge_base_task.hpp>) · 知识库检索**  
   `topic` → `knowledge`。从本地 Markdown 笔记按条目 ID 或唯一关键词取回原文。用 `recursion` 和“递归”应找到同一篇笔记。无匹配或多个关键词命中时给出原因，下游跳过。
 - [x] **[LLMTask](<../examples/study/tasks/llm_task.hpp>) · 大模型提示**  
-  `knowledge` → `hint`。显式启用后，仅把选中的一篇笔记发送给配置的模型服务。已用本地模拟接口验证正常返回、鉴权失败和异常响应。
+  `knowledge` → `hint`。`--llm` 使用一篇选中的笔记，课件 `--boost` 使用可见页的文字提纲。已用本地模拟接口验证正常返回、鉴权失败和异常响应。
   - [ ] **真实模型联调**。用获准发送的样例检查提示内容、模型署名和错误报告，确认密钥不会出现在报告中。
 - [x] **[MaterialTask](<../examples/study/tasks/material_task.hpp>) · 生成 PDF 讲义**  
   `knowledge`、可选 `hint` → `pdf`。用 [ReviewNotes 模板](<../examples/study/ReviewNotes/README.md>) 和 XeLaTeX 排版。验证中文、公式、知识来源、作者署名，已有同名文件保持原样。
 
 [运行和配置说明](<../examples/study/README.md>) · [建图代码](<../examples/study/main.cpp>) · [集成测试](<../tests/study/test_study.py>)
+
+## LLM 网络通信（待实现）
+
+**产品分支采用 libcurl 和 nlohmann/json，项目自己封装资源管理、模型协议和错误处理。** 现有 [LLMTask](<../examples/study/tasks/llm_task.hpp>) 通过 `Generate` 回调接收模型服务，[Python 适配器](<../examples/study/adapter.py>) 负责 HTTP 请求和 JSON 解析。保留 `knowledge` → `hint` 的调用方式，首版离线讲义无需模型。
+
+### main · 迁移模型请求
+
+- [x] **接入依赖**。通过 [CMake](<../cmake/StudyDependencies.cmake>) 为学习模块配置 libcurl 和 nlohmann/json。[本机联动测试](<../tests/study/test_native.py>)覆盖中文 JSON 收发，实际模型调用仍使用 Python。
+- [ ] **封装 HTTP**。由 `CurlHttpClient` 实现 `IHttpClient`，用 RAII 管理连接句柄和请求头。libcurl 负责 HTTP、TLS 和证书校验。沿用远端 HTTPS、本机回环可用 HTTP、禁用重定向和非流式响应上限 1 MiB 的约束。
+- [ ] **接入模型服务**。先实现 OpenAI 兼容的 `ILLMProvider`，负责提示词、JSON 及响应校验。在建图时注入 `LLMTask`，只发送选中的笔记。密钥从本地配置读取，日志和错误报告中不记录密钥或笔记正文。
+- [ ] **处理取消和失败**。让 `Generate` 把 `TaskRequest::stop_token` 传到网络层，区分取消、超时、网络故障、HTTP 错误和解析失败。模型 POST 请求可能计费，默认不自动重发。后续按服务的幂等保证评估重试策略。
+- [ ] **对照验收**。用 `MockHttpClient` 和本机模拟服务检查中文提示、401、429、超时、中途取消、空响应、损坏的 JSON 与超大响应。验收通过后替换 Python 中的模型请求，保留现有排版功能。
+- [ ] **后续扩展**。增加 SSE 流式响应，覆盖事件跨数据块、中文字符被拆分和用户中断。按需求复用到 `EmbeddingTask`，再评估通用 `HttpTask` 和并发请求。
+
+### lab · 网络编程练习
+
+先用 Winsock 在本机实现 TCP 收发，再写简单的 HTTP GET 和 POST，观察一次读取只收到部分响应的情况。随后用 libcurl 重写同一请求，练习 RAII 和回调，用相同的本机测试比较结果。SSE 和 Asio 异步编程留到后续。实验代码只连接本地测试服务，产品中的 HTTPS 交给成熟库。
 
 ## SQLite 数据层（待实现）
 
@@ -22,7 +68,7 @@
 
 ### 先完成题库查询
 
-- [ ] **接入 SQLite 原生 C API**。在 CMake 中为学习应用单独配置数据库依赖。用临时数据库做测试，避免改动个人学习记录。
+- [x] **接入 SQLite 原生 C API**。在 CMake 中为学习应用单独配置数据库依赖。[内存数据库测试](<../tests/study/native_test.cpp>)验证 FTS5 中文写入和查询，不改动个人学习记录。
 - [ ] **`Database`**。用 C++ RAII 管理连接，避免重复关闭，每个连接启用并验证外键约束。
 - [ ] **`Statement`**。封装 SQL 预编译、参数绑定、逐行读取和资源释放。用含中文与单引号的题干验证读写。
 - [ ] **`Transaction`**。显式提交，未提交时析构回滚。模拟一道题写入一半就失败，确认没有残留记录。
@@ -77,9 +123,7 @@
 
 ## P1 · 扩充资料和复习安排
 
-- [ ] **`DocumentImportTask` · 导入课程资料**  
-  输入获准使用的课件、课程 ID 和资料版本。输出 `documents`，保留文档 ID、逐页原文、页码及来源。  
-  **验收**　导入一份带文本的 PDF，能定位原页。重复导入同一版本不重复建档，扫描页无法提取文字时标记待处理。
+- [ ] **扩展导入格式和归档**。为已有的课件导入节点增加文字型 PDF 输入、课程 ID 和资料版本。重复导入同一版本不重复建档，扫描页标记待处理。
 - [ ] **`ChunkTask` · 文本切分**  
   输入 `documents` 和切分规则，按章节与段落得到 `chunks`。每段保留稳定 ID、文档版本、页码范围及内容摘要值，供全文索引和向量化共用。  
   **验收**　检索到的片段能追溯原页。重复导入不产生重复片段，修改一段后可识别需要更新或删除的索引项。
@@ -107,6 +151,7 @@
 | 触发时机 | 本次执行的任务 | 结束后由应用层处理 |
 |---|---|---|
 | 查看知识点 | `KnowledgeBaseTask` → 可选 `LLMTask` → `MaterialTask` | 打开讲义或进入练习 |
+| 从课件生成讲义 | `DocumentImportTask` → `ReviewNotesTask` → `MaterialTask` | 打开 PDF，提示未识别的原页码 |
 | 领取测验 | `QuizTask` | 保存本次题目和规则版本，等待学生作答 |
 | 提交答案 | `GradeTask` → `ReviewTask` → `SaveAttemptTask` | 显示结果，决定是否另开验证题或复测 |
 | 调整时间 | `ReviewScheduleTask` → `PlanTask` | 让学生接受、修改或拒绝建议 |
@@ -132,6 +177,20 @@
 - [ ] **`LuaTask`**。读取授权输入和脚本，返回限定字段。先验证隔离、超时和内存限制，脚本不能直接改写历史成绩。
 
 更早讨论的 `ScoreTask`、`AnalyzeTask`、`GenerateReportTask` 分别归入 `GradeTask`、`ReviewTask`、`ReportTask`。`WeightedScoreTask` 可作为评分规则示例。`LoadAnswerTask` 先由应用层读取作答，需独立复用时再拆分。
+
+## 当前 C++ 写法与协作约定
+
+以下是现有代码中常见的写法。新增代码优先与所在模块保持一致，现有公开接口沿用原拼写。
+
+| 观察点 | 代码中的例子 | 写新模块时可沿用的做法 |
+|---|---|---|
+| 排版与命名 | [Node](<../include/core/node.hpp>) 使用四空格缩进，多行代码块的左花括号另起一行。类型用 `Node`，私有成员用 `task_` | 类名用大驼峰，私有数据成员以下划线结尾。中文注释解释约束或操作顺序，诊断消息沿用英文 |
+| 接口与数据 | [WorkflowGraph](<../include/graph/workflowgraph.hpp>) 有 `AddNode()`、`GetNodes()` 和 `id()`，[Context](<../include/core/context.hpp>) 有 `get()`、`set()` | 延续相邻接口的命名。纯数据用 `struct`，需要保护内部状态的对象用 `class` |
+| 所有权 | `Node` 用 `std::unique_ptr<ITask>` 独占任务，禁拷贝、可移动。图通过 `std::span<const Node>` 提供只读访问 | 先说明谁持有资源、谁只借用。封装原生句柄时明确释放、移动和拷贝行为 |
+| 状态变化 | [ExecutionState](<../include/scheduler/executionstate.hpp>) 集中检查转换并维护计数，[Scheduler](<../include/scheduler/scheduler.hpp>) 决定后继任务何时就绪 | 先检查前置条件，再更新相关状态。注释解释为何按这个顺序做 |
+| 失败场景 | [核心测试](<../tests/core/core_tests.cpp>) 在写入抛异常后检查旧值仍在、新键没有残留 | 每次写入都考虑中途失败的结果。例如网络取消后，确认 `hint` 没有被半条回复覆盖 |
+
+目前 [公共类型](<../include/common/type.hpp>) 中有 `node_id`、`nodeID`、`NodeIDs` 等不同拼写。建议新网络模块内统一使用 `snake_case` 字段名，例如 `status_code`、`stop_token`。这条建议仅适用于新代码，旧接口改名需另行评估兼容性。
 
 ## 完成一个节点后
 

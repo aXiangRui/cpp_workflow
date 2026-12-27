@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>课件精研 · Renéctor</title>
+  <link rel="icon" href="/logo.svg"><link rel="stylesheet" href="/style.css"><script defer src="/app.js"></script>
+</head>
+<body>
+  <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs>
+    <symbol id="help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.4 9a2.7 2.7 0 1 1 4.2 2.2c-1.4.8-1.6 1.2-1.6 2.2M12 16.5v.2"/></symbol>
+    <symbol id="upload" viewBox="0 0 24 24"><path d="M12 15V3m-5 5 5-5 5 5M4 14v5q0 2 2 2h12q2 0 2-2v-5"/></symbol>
+    <symbol id="adjust" viewBox="0 0 24 24"><path d="M3 7h4m5 0h9M3 17h9m5 0h4"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/></symbol>
+    <symbol id="activity" viewBox="0 0 24 24"><path d="M2 12h5l3-8 4 16 3-8h5"/></symbol>
+    <symbol id="flow" viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="6" rx="1.5"/><path d="M12 8v4m-7 4v-4h14v4"/><rect x="2" y="16" width="6" height="6" rx="1.5"/><rect x="16" y="16" width="6" height="6" rx="1.5"/></symbol>
+    <symbol id="see" viewBox="0 0 24 24"><path d="M2 12Q12-3 22 12 12 27 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="lock" viewBox="0 0 24 24"><path d="M7 10V7a5 5 0 1 1 10 0v3m-5 4v3"/><rect x="4" y="10" width="16" height="11" rx="3"/></symbol>
+    <symbol id="star" viewBox="0 0 24 24"><path d="M10 4Q9 12 2 13q7 1 8 9 1-8 8-9-7-1-8-9ZM19 2v6m-3-3h6"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+    <symbol id="cpu" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="3"/><path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3"/><path d="M10 10h4v4h-4z"/></symbol>
+    <symbol id="dots" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></symbol>
+  </defs></svg>
+  <header><div class="wrap bar">
+    <div class="brand"><img src="/logo.svg" width="36" height="36" alt="">Renéctor</div>
+    <span class="nav">课件精研</span>
+    <span id="online" class="status">正在连接</span>
+    <button class="quiet" id="guide"><svg><use href="#help"/></svg>使用说明</button>
+  </div></header>
+  <main class="wrap">
+    <section class="hero">
+      <div><h1>生成<span>精研讲义</span></h1><p>从 PowerPoint 课件提炼知识点，生成带图解、自测与答案的 PDF 讲义。</p></div>
+      <img src="/books.svg" alt="" width="340" height="124">
+    </section>
+    <div id="alert" role="alert" hidden></div>
+    <div class="grid">
+      <section class="panel source">
+        <div class="heading"><h2><svg><use href="#upload"/></svg>导入课件</h2><button id="clear" class="quiet" hidden>更换课件</button></div>
+        <input id="file" type="file" accept=".pptx" hidden>
+        <button id="drop" class="drop" type="button">
+          <svg id="ppt" width="118" height="95" viewBox="0 0 118 95" aria-hidden="true">
+            <ellipse cx="60" cy="86" rx="37" ry="4" fill="#deeaf6"/>
+            <g transform="rotate(11 62 46)"><rect x="40" y="11" width="54" height="69" rx="7" fill="#bddbf5" stroke="#81b1dc"/></g>
+            <g transform="rotate(-7 57 43)"><path d="M37 6h32l17 17v51a7 7 0 0 1-7 7H37a7 7 0 0 1-7-7V13a7 7 0 0 1 7-7Z" fill="white" stroke="#9db6d0" stroke-width="1.5"/>
+              <path d="M69 6v12q0 5 5 5h12" fill="#eff6ff" stroke="#9db6d0" stroke-width="1.5"/>
+              <circle cx="61" cy="45" r="14" fill="#ff9870"/><path d="M62 30v14h14A14 14 0 0 0 62 30" fill="#f56642" stroke="white" stroke-width="2"/>
+              <path d="M45 68h26" stroke="#c6d8ea" stroke-width="3" stroke-linecap="round"/></g>
+            <rect x="19" y="31" width="34" height="35" rx="6" fill="#e55332"/><path d="M30 59V39h7q12 0 8 10-2 4-8 4h-3v6Zm4-10h4q6 0 3-5l-3-1h-4Z" fill="white" fill-rule="evenodd"/>
+            <path d="M17 15v9m-4-5h8m82 34v7m-3-3h6" stroke="#6f9ec8" stroke-width="2.5" stroke-linecap="round"/><circle cx="98" cy="13" r="3" fill="#f3c367"/>
+          </svg>
+          <strong id="filename">拖放课件到这里</strong>
+          <span id="filemeta">支持 .pptx 格式，单个文件不超过 100 MB</span>
+          <span id="select" class="secondary"><svg><use href="#upload"/></svg>选择课件</span>
+        </button>
+        <div id="result" hidden>
+          <span class="success">✓</span><strong>精研讲义已生成</strong><p id="summary"></p>
+          <div class="downloads"><button id="pdf" class="primary">下载 PDF 讲义</button><button id="report" class="secondary">下载审核报告</button></div>
+          <button id="preview" class="quiet">查看审核意见</button>
+        </div>
+      </section>
+      <aside class="panel settings">
+        <h2><svg><use href="#adjust"/></svg>生成设置</h2>
+        <div class="model"><svg><use href="#cpu"/></svg><div><small>文字模型</small><strong id="model">连接中…</strong></div><span id="host"></span></div>
+        <label for="key" class="keylabel">API Key</label>
+        <div class="field"><input id="key" type="password" autocomplete="off" placeholder="输入模型服务的 API Key" maxlength="4096" spellcheck="false" autocapitalize="none"><button class="icon" aria-label="显示密钥" aria-pressed="false" id="eye"><svg><use href="#see"/></svg></button></div>
+        <p class="hint"><svg><use href="#lock"/></svg>仅用于本次生成，不保存密钥</p>
+        <div class="options">
+          <label><span><b id="planTitle">全章教学规划</b><small id="planHint">按教学目标取舍内容，关闭用经典模式</small></span><input type="checkbox" role="switch" id="teaching" checked></label>
+          <label><span><b id="reviewTitle">逐节审核与修订</b><small id="reviewHint">核对原页引用后可修订正文，另附报告</small></span><input type="checkbox" role="switch" id="review" checked></label>
+        </div>
+        <button id="start" class="primary"><svg><use href="#star"/></svg><span>开始精研</span></button>
+        <p id="cost" class="cost">先在本机解析，确认请求上限后再调用模型</p>
+      </aside>
+      <section class="panel progress">
+        <div class="heading"><h2><svg><use href="#activity"/></svg>生成进度</h2><span id="badge">等待导入</span></div>
+        <ol id="milestones"><li>解析课件</li><li>知识规划</li><li>编写与审核</li><li>排版导出</li></ol>
+        <div class="live" id="live" hidden><span id="detail" role="status"></span><button id="log" class="quiet"><svg><use href="#dots"/></svg>查看日志</button></div>
+      </section>
+    </div>
+    <section class="panel diagram" aria-labelledby="diagramTitle">
+        <div class="heading"><h2 id="diagramTitle"><svg><use href="#flow"/></svg>完整执行图</h2>
+          <div class="legend"><span>待执行</span><span>当前</span><span>已完成</span><span>跳过</span></div>
+          <button id="locate" class="quiet" hidden>定位当前节点</button>
+        </div>
+        <div id="steps" role="group" aria-label="从开始到结束的完整执行图，选择节点查看说明">
+          <svg id="links" aria-hidden="true"></svg>
+          <div id="route"></div>
+          <div id="exception" hidden><span id="interrupt"></span><span>→</span><span>保留进度</span><span>→</span><span>重试</span></div>
+        </div>
+        <div id="nodeInfo" hidden><span id="nodeText"></span><button class="icon" id="hideInfo" aria-label="关闭节点说明"><svg><use href="#close"/></svg></button></div>
+    </section>
+    <footer>Renéctor <span>·</span> 本地工作台</footer>
+  </main>
+  <dialog id="modal" aria-labelledby="title">
+    <div class="heading"><h2 id="title"></h2><button id="dismiss" class="icon" aria-label="关闭"><svg><use href="#close"/></svg></button></div>
+    <div id="instructions" hidden>
+      <h3>1. 选择本地课件</h3><p>支持一个不超过 100 MB 的 PPTX 文件。原文件不会被修改，图片在本机处理。旧版 PPT 请先另存为 PPTX。</p>
+      <h3>2. 确认模型与费用</h3><p>本机解析后先显示请求上限。确认后才会将可见文字与表格发给页面显示的模型。</p><p id="planGuide"></p>
+      <h3>3. 下载讲义和审核报告</h3><p id="reviewGuide"></p><p>请核对图示和关键结论。中断后可在本页重试，已发出的请求可能计费。</p>
+      <h3>怎么看执行图</h3><p>上方显示四个阶段的进度。下方的完整执行图按同样的阶段分组，点击节点可查看用途。菱形表示判断，有下一节时沿蓝色虚线返回编写正文，所有小节完成后核对来源。深蓝表示当前节点，绿色表示已执行，灰色虚框表示跳过。取消或失败时，橙色标出中断位置。审核结果以报告为准。</p>
+      <h3>本地文件与隐私</h3><p>同一时间处理一份课件。刷新当前标签可找回任务。下载后点“清空任务”删除临时文件，完成或取消后闲置两小时也会自动清理。请勿上传不适合分享给所选模型的资料。</p>
+    </div>
+    <div id="confirm" hidden><p id="target"></p><div id="estimate"></div><p id="notice"></p><p>每次请求可能计费，实际次数取决于分节与已有进度。确认后才会将密钥和课件内容用于本次生成。</p><div class="actions"><button id="back" class="secondary">返回</button><button id="send" class="primary">确认生成</button></div></div>
+    <pre id="text" hidden></pre>
+  </dialog>
+</body>
+</html>

@@ -2,15 +2,43 @@
 \documentclass[UTF8,11pt]{ctexart}
 \usepackage{review}
 \ReviewAI{@@AI@@}
+\ReviewAILogo{@@LOGO@@}
 \ReviewModelID{@@MODEL@@}
-\newcommand{\ReviewCourse}{数据结构}
+\newcommand{\ReviewCourse}{@@COURSE@@}
 \newcommand{\ReviewTitle}{期末复习资料}
 \hypersetup{pdftitle={\ReviewCourse{} · @@TITLE@@}}
 \fancyhead[L]{\small\ReviewCourse}
 
-\begin{document}
-\reviewtitle{\ReviewTitle}{\ReviewCourse}{知识库条目\quad\texttt{@@SOURCE@@}\qquad\today}
+% 课件按文章排版，页码仅作来源标记。笔记模式仍用 ReviewNotes 的专用环境。
+\newcommand{\SlideContents}[1]{%
+  \setcounter{tocdepth}{#1}\renewcommand{\contentsname}{目录}%
+  \markboth{目录}{}\tableofcontents\clearpage}
+\newcommand{\SlideLayout}{%
+  \fancyhead[L]{\small\leftmark}\setcounter{secnumdepth}{2}%
+  \ctexset{subsection={format=\large\bfseries\color{ReviewBlue}}}%
+  \raggedbottom\clubpenalty=8000\widowpenalty=8000%
+  \xeCJKDeclareCharClass{CJK}{"2460->"2473,"25CF,"2170->"217B,"2015}}
+\newcommand{\SlideRef}[1]{\if\relax\detokenize{#1}\relax\else
+  \hfill\mbox{\normalfont\footnotesize\color{ReviewJoin}#1}\fi}
+\newcommand{\SlideSection}[2]{\Needspace{6\baselineskip}\section[{#1}]{#1\SlideRef{#2}}}
+\newcommand{\SlideTopic}[2]{\Needspace{5\baselineskip}\subsection[{#1}]{#1\SlideRef{#2}}}
+\newcommand{\SlideMinor}[2]{\SlideLabel{#1\SlideRef{#2}}}
+\makeatletter
+\newcommand{\SlideLabel}[1]{\par\if@nobreak\else\needspace{2.5\baselineskip}\addvspace{.35em}\fi
+  \noindent\important{#1}\par\nobreak}
+\makeatother
+\newcommand{\SlideText}[2]{\par\textbf{#1}#2\par}
+\newcommand{\SlideItem}[1]{\par\noindent\hangindent=2em\hangafter=1 #1\par}
+\newcommand{\SlideBullet}{\par\noindent\hangindent=1.4em\hangafter=1\makebox[1.4em][l]{\color{ReviewTeal}\textbullet}}
+\newcommand{\SlideSource}[1]{\nobreak\hspace{.25em}{\normalfont\fontsize{8}{10}\selectfont\color{ReviewJoin}#1}}
+\newcommand{\SlideCaption}[1]{\par\noindent{\small\color{ReviewJoin}#1\par}}
+\newlength{\SlideWidth}
+\newenvironment{SlideTable}[2]{%
+  \par\addvspace{.35em}\noindent\setlength{\tabcolsep}{5pt}%
+  \setlength{\SlideWidth}{\dimexpr\linewidth-2\tabcolsep*#1+2\tabcolsep-1pt\relax}%
+  \renewcommand{\arraystretch}{1.18}\begin{tabular}{@{}#2@{}}\toprule
+}{\bottomrule\end{tabular}\par\addvspace{.55em}}
 
-\section{@@TITLE@@}
+\begin{document}
 @@BODY@@
 \end{document}

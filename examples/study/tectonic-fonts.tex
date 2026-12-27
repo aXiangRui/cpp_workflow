@@ -1,0 +1,8 @@
+\setmainfont{texgyreheros}[Extension=.otf,UprightFont=*-regular,BoldFont=*-bold,ItalicFont=*-italic,BoldItalicFont=*-bolditalic,Scale=0.94]
+\setsansfont{texgyreheros}[Extension=.otf,UprightFont=*-regular,BoldFont=*-bold,ItalicFont=*-italic,BoldItalicFont=*-bolditalic,Scale=0.94]
+\IfFontExistsTF{Source Han Sans SC}{\setCJKmainfont{Source Han Sans SC}\setCJKsansfont{Source Han Sans SC}}{}
+\ExplSyntaxOn
+\cs_if_exist:NF \tl_set:Ne {\cs_generate_variant:Nn \tl_set:Nn { Ne }}
+\cs_if_exist:NF \prop_gput:Nen {\cs_generate_variant:Nn \prop_gput:Nnn { Nen }}
+\cs_if_exist:NF \prop_get:NeNTF {\cs_generate_variant:Nn \prop_get:NnNTF { NeNTF }}
+\ExplSyntaxOff

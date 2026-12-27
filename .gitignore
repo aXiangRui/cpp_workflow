@@ -3,6 +3,9 @@
 /build-*/
 /cmake-build-*/
 /install/
+/.deps/
+__pycache__/
+.renector-cache/
 
 # IDE metadata
 .vscode/
