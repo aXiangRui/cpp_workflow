@@ -101,6 +101,8 @@ namespace workflow::study::lecture
             SectionInput item{};
             item.title = Text(entry.at("title"), 180);
             item.goal = Text(entry.at("goal"), 720);
+            if (entry.contains("priority") && (entry.at("priority") == "core" || entry.at("priority") == "brief"))
+                item.priority = entry.at("priority").get<std::string>();
             for (const auto& ref : Array(entry.at("pages"), group.size(), "pages"))
             {
                 const auto page = take(ref);
@@ -157,6 +159,7 @@ namespace workflow::study::lecture
                     throw std::runtime_error("Lecture request exceeds 24000 characters on slide " + std::to_string(page));
             }
             result.push_back(std::move(part));
+            for (auto j = begin; j < result.size(); ++j) result[j].priority = item.priority;
             for (auto page : item.figures)
             {
                 auto index = result.size() - 1;
@@ -165,6 +168,56 @@ namespace workflow::study::lecture
             }
         }
         return result;
+    }
+
+    // 以整章可见材料为基数。按原文密度和重要性分配，拆出更多小节不增加总预算。
+    inline void AllocateSpace(std::vector<SectionInput>& sections, std::size_t pages)
+    {
+        const auto target = std::max<std::size_t>(450, pages * 200);
+        std::size_t weight = 0;
+        std::vector<std::size_t> candidates;
+        for (auto& item : sections)
+        {
+            std::size_t size = 0;
+            for (const auto& [page, lines] : item.pages)
+            {
+                std::size_t count = 0;
+                for (const auto& line : lines) count += Characters(line);
+                size += 100 + std::min<std::size_t>(400, count);
+            }
+            item.target = size * (item.priority == "core" ? 5 : item.priority == "brief" ? 1 : 4);
+            weight += item.target;
+            if (item.priority != "brief") candidates.push_back(item.id - 1);
+        }
+        for (auto& item : sections)
+        {
+            const auto share = target * item.target / weight;
+            item.target = item.priority == "brief" ? std::clamp<std::size_t>(share, 60, 220) :
+                                                     std::clamp<std::size_t>(share, 120, 2600);
+        }
+
+        // 分段选材，避免前几节耗尽全章题量。保留原课件独有例题不受出题名额限制。
+        auto select = [&](std::size_t count, bool SectionInput::*flag)
+        {
+            count = std::min(count, candidates.size());
+            for (std::size_t i = 0; i < count; ++i)
+            {
+                auto best = candidates[i * candidates.size() / count];
+                for (auto j = i * candidates.size() / count + 1; j < (i + 1) * candidates.size() / count; ++j)
+                {
+                    const auto rank = [&](std::size_t n)
+                    {
+                        const auto& item = sections[n];
+                        return item.target + (item.priority == "core" ? 800 : 0) + (item.practice ? 0 : 400);
+                    };
+                    if (rank(candidates[j]) > rank(best)) best = candidates[j];
+                }
+                sections[best].*flag = true;
+            }
+        };
+        select(std::min<std::size_t>(12, (pages + 9) / 10), &SectionInput::practice);
+        select((pages + 12) / 13, &SectionInput::example);
+        std::cout << "规划完成，正文参考篇幅约 " << target << " 字符，按原文密度和重点分配。\n";
     }
 
     class SyllabusTask final : public ITask
@@ -187,20 +240,22 @@ namespace workflow::study::lecture
                 const auto group = rest.first(std::min(group_size, rest.size()));
                 std::cout << "规划第 " << i + 1 << '/' << groups << " 组教学大纲（第 " << group.front() << "–"
                           << group.back() << " 页）…\n" << std::flush;
-                const auto response = service_->generate("teach-plan", SyllabusInput(source, group, plan));
-                try
+                service_->Checked("teach-plan", SyllabusInput(source, group, plan), [&](const std::string& response)
                 {
-                    ReadSyllabus(Json::parse(response), source, group, plan, omissions);
-                    sections = PrepareSections(plan);
-                    if (i + 1 == groups && sections.empty()) throw std::runtime_error("教学大纲未保留任何可讲解内容。");
-                }
-                catch (const Json::exception&)
-                {
-                    throw std::runtime_error("教学大纲的标题、目标、页码或取舍理由格式错误。");
-                }
+                    // 失败的候选方案不能把半个小节或遗漏标记带入下次校验。
+                    auto candidate = plan;
+                    auto skipped = omissions;
+                    ReadSyllabus(Json::parse(response), source, group, candidate, skipped);
+                    auto prepared = PrepareSections(candidate);
+                    if (i + 1 == groups && prepared.empty()) throw std::runtime_error("教学大纲未保留任何可讲解内容。");
+                    plan.swap(candidate);
+                    omissions.swap(skipped);
+                    sections.swap(prepared);
+                }, "教学大纲的标题、目标、页码或取舍理由格式错误。");
                 if (request.stop_token.stop_requested()) return {TaskState::canceled, {}};
                 service_->accept();
             }
+            AllocateSpace(sections, source.order.size());
             std::cout << "规划完成，共 " << sections.size() << " 节，另记 " << omissions.size() << " 页取舍理由。\n" << std::flush;
             ctx.set("omissions", std::move(omissions));
             ctx.set("sections", std::move(sections));

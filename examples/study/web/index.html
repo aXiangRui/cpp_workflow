@@ -63,14 +63,18 @@
         <div class="field"><input id="key" type="password" autocomplete="off" placeholder="输入模型服务的 API Key" maxlength="4096" spellcheck="false" autocapitalize="none"><button class="icon" aria-label="显示密钥" aria-pressed="false" id="eye"><svg><use href="#see"/></svg></button></div>
         <p class="hint"><svg><use href="#lock"/></svg>仅用于本次生成，不保存密钥</p>
         <div class="options">
-          <label><span><b id="planTitle">全章教学规划</b><small id="planHint">按教学目标取舍内容，关闭用经典模式</small></span><input type="checkbox" role="switch" id="teaching" checked></label>
+          <label><span><b id="planTitle">全章教学规划</b><small id="planHint">按重点分配篇幅、合并重复讲解、精选自测</small></span><input type="checkbox" role="switch" id="teaching" checked></label>
           <label><span><b id="reviewTitle">逐节审核与修订</b><small id="reviewHint">核对原页引用后可修订正文，另附报告</small></span><input type="checkbox" role="switch" id="review" checked></label>
         </div>
         <button id="start" class="primary"><svg><use href="#star"/></svg><span>开始精研</span></button>
         <p id="cost" class="cost">先在本机解析，确认请求上限后再调用模型</p>
       </aside>
       <section class="panel progress">
-        <div class="heading"><h2><svg><use href="#activity"/></svg>生成进度</h2><span id="badge">等待导入</span></div>
+        <div class="heading"><h2><svg><use href="#activity"/></svg>生成进度</h2>
+          <button id="failures" class="quiet" aria-haspopup="dialog">报错日志<span id="failureCount" hidden></span></button>
+          <span id="badge">等待导入</span>
+        </div>
+        <p id="storageWarning" role="status" hidden>浏览器存储不可用，新报错仅保留到本页关闭或刷新。请及时复制或下载。</p>
         <ol id="milestones"><li>解析课件</li><li>知识规划</li><li>编写与审核</li><li>排版导出</li></ol>
         <div class="live" id="live" hidden><span id="detail" role="status"></span><button id="log" class="quiet"><svg><use href="#dots"/></svg>查看日志</button></div>
       </section>
@@ -80,6 +84,7 @@
           <div class="legend"><span>待执行</span><span>当前</span><span>已完成</span><span>跳过</span></div>
           <button id="locate" class="quiet" hidden>定位当前节点</button>
         </div>
+        <p id="recovery" hidden></p>
         <div id="steps" role="group" aria-label="从开始到结束的完整执行图，选择节点查看说明">
           <svg id="links" aria-hidden="true"></svg>
           <div id="route"></div>
@@ -95,11 +100,22 @@
       <h3>1. 选择本地课件</h3><p>支持一个不超过 100 MB 的 PPTX 文件。原文件不会被修改，图片在本机处理。旧版 PPT 请先另存为 PPTX。</p>
       <h3>2. 确认模型与费用</h3><p>本机解析后先显示请求上限。确认后才会将可见文字与表格发给页面显示的模型。</p><p id="planGuide"></p>
       <h3>3. 下载讲义和审核报告</h3><p id="reviewGuide"></p><p>请核对图示和关键结论。中断后可在本页重试，已发出的请求可能计费。</p>
+      <h3>自动恢复</h3><p>本机可规范小节编号、清理重复引用。网络波动和模型输出错误会触发限次重试，每步最多两次，所有额外文字请求均计入确认时显示的上限。审核未完成的小节需要人工核对。手动重试会重新核算上限，已校验的进度可复用。</p>
+      <h3>报错日志</h3><p>任务因错误停止时，页面会在当前浏览器保留最近 50 次失败。重试、刷新或清空任务后仍可查看。点“生成进度”旁的“报错日志”可复制详情、下载或清空记录。使用共享电脑时请及时清空。</p>
       <h3>怎么看执行图</h3><p>上方显示四个阶段的进度。下方的完整执行图按同样的阶段分组，点击节点可查看用途。菱形表示判断，有下一节时沿蓝色虚线返回编写正文，所有小节完成后核对来源。深蓝表示当前节点，绿色表示已执行，灰色虚框表示跳过。取消或失败时，橙色标出中断位置。审核结果以报告为准。</p>
       <h3>本地文件与隐私</h3><p>同一时间处理一份课件。刷新当前标签可找回任务。下载后点“清空任务”删除临时文件，完成或取消后闲置两小时也会自动清理。请勿上传不适合分享给所选模型的资料。</p>
     </div>
     <div id="confirm" hidden><p id="target"></p><div id="estimate"></div><p id="notice"></p><p>每次请求可能计费，实际次数取决于分节与已有进度。确认后才会将密钥和课件内容用于本次生成。</p><div class="actions"><button id="back" class="secondary">返回</button><button id="send" class="primary">确认生成</button></div></div>
     <pre id="text" hidden></pre>
+    <section id="failureHistory" hidden>
+      <p>本浏览器保留最近 50 次失败。课件文件名仅在这里显示，复制和下载时省略。</p>
+      <div class="historyActions">
+        <button class="quiet" id="downloadFailures">下载全部日志</button>
+        <button class="quiet" id="forgetFailures">清空记录</button>
+      </div>
+      <p id="noFailures">暂无报错记录。任务因错误停止时会自动记录。</p>
+      <div id="failureList"></div>
+    </section>
   </dialog>
 </body>
 </html>

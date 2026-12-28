@@ -227,17 +227,84 @@ def teaching_text(text, label):
     return re.sub(prefix, '', text).strip() or text
 
 
-def teaching_exercises(exercises):
+ANSWER_MARK = re.compile(r'【\s*(?:参考)?答案(?:与解析)?\s*】\s*[：:]?|(?:参考)?答案(?:与解析)?\s*[：:]')
+
+
+def question_only(question, answer):
+    # 必须另有完整解答。题干中的引文、代码或要求填写的“答案：____”不能截掉。
+    if (not re.search(r'[^\W_]', ANSWER_MARK.sub('', answer)) or
+            re.fullmatch(r'(?:略|同上|见题干|见上文|参考答案|答案)[。：:]*', answer.strip())):
+        return question
+    for mark in reversed(list(ANSWER_MARK.finditer(question))):
+        stem = question[:mark.start()].rstrip()
+        tail = question[mark.end():].strip()
+        if not stem or not re.search(r'[^\W_]', tail) or re.search(r'[？?]|请(?:判断|说明|分析|解释|评价|指出|纠正|填写)', tail):
+            continue
+        if re.search(r'(?:格式|给出的答案|下列答案|示例输出|输出示例)[。！!]$', stem):
+            continue
+        gap = question[len(stem):mark.start()]
+        if stem[-1] not in '？?。！!' and '\n' not in gap and not (gap and tail == answer):
+            continue
+        pairs = {'“': '”', '‘': '’', '「': '」', '『': '』', '（': '）', '(': ')', '《': '》',
+                 '【': '】', '[': ']', '{': '}', '"': '"', "'": "'", '`': '`'}
+        stack = []
+        for char in stem:
+            if stack and char == stack[-1]:
+                stack.pop()
+            elif char in pairs:
+                stack.append(pairs[char])
+        if not stack:
+            return stem
+    return question
+
+
+def select_questions(owners, sections, page_count):
+    # 一道题的不同解法作为一组。先覆盖更多小节，同一小节至多选两组。
+    budget = max(6, min(12, (page_count + 9) // 10))
+    if len(owners) <= 6:
+        return set(owners)
+    selected, counts, topics = set(), {}, set()
+    candidates = {}
+    for question, index in owners.items():
+        section = sections[index]
+        priority = {'core': 2, 'standard': 1, 'brief': 0}.get(section.get('priority'), 1)
+        practice = {True: 1, False: -1}.get(section.get('practice'), 0)
+        reasoning = bool(re.search(r'为什么|为何|如何|理由|原因|分析|比较|区别|推导|计算|设计|选择|判断|解释', question))
+        topic = re.sub(r'\s+', '', section['title']).casefold()
+        candidates[question] = index, topic, priority + practice, reasoning
+
+    def rank(question):
+        index, topic, weight, reasoning = candidates[question]
+        distance = min((abs(index - other) for other in counts), default=0)
+        return -counts.get(index, 0), weight, topic not in topics, reasoning, distance
+
+    while len(selected) < budget:
+        eligible = (q for q in candidates if q not in selected and counts.get(owners[q], 0) < 2)
+        best = max(eligible, key=rank, default=None)
+        if best is None:
+            break
+        selected.add(best)
+        index, topic, _, _ = candidates[best]
+        topics.add(topic)
+        counts[index] = counts.get(index, 0) + 1
+    return selected
+
+
+def teaching_exercises(exercises, sections=(), page_count=0):
     # 同题异解仍分别保留。纯数字开头可能是小数、地址或一组小问。
-    grouped = {}
-    for question, answer, pages in exercises:
+    grouped, owners = {}, {}
+    for question, answer, pages, *owner in exercises:
         question = teaching_text(question, '自测题')
         if not re.search(r'(?:\s|[？?。；;])2[.．、](?!\d)', question):
             stem = re.sub(r'^\d{1,3}[.．、](?![\d.．])\s*', '', question)
             question = teaching_text(stem, '自测题') or question
-        key = question, teaching_text(answer, '答案')
-        grouped.setdefault(key, set()).update(pages)
-    return [(q, a, pages) for (q, a), pages in grouped.items()]
+        answer = teaching_text(answer, '答案')
+        question = question_only(question, answer)
+        grouped.setdefault((question, answer), set()).update(pages)
+        if owner:
+            owners.setdefault(question, owner[0])
+    keep = select_questions(owners, sections, page_count) if owners else None
+    return [(q, a, pages) for (q, a), pages in grouped.items() if keep is None or q in keep]
 
 
 def reading_lines(text, *, item=False):
@@ -413,7 +480,8 @@ def lecture_handout(note, sections, figures):
         for i, part in enumerate(section['blocks']):
             kind, text = part['type'], part['text']
             if kind == 'exercise':
-                exercises.append((text, part['answer'], part['pages']))
+                exercise = text, part['answer'], part['pages']
+                exercises.append((*exercise, s) if teaching else exercise)
                 continue
             ref = '课件第 ' + page_ranges(part['pages']) + ' 页'
             if not teaching and part['pages'] and ref != previous:
@@ -439,6 +507,10 @@ def lecture_handout(note, sections, figures):
                 source = teaching_source(part['pages'])
                 if kind not in ('table', 'formula'):
                     blocks[-1]['reading'] = reading_lines(text, item=kind == 'item')
+                if kind == 'example' and part.get('answer'):
+                    answer = teaching_text(teaching_text(part['answer'], '答案'), '解答')
+                    blocks[-1]['text'] += '\n解答：' + answer
+                    blocks[-1]['reading'].append(dict(bullet=False, lead='解答：', body=answer))
                 # 连续同源的正文或分条只标一次，遇到图、表、独立框则重新标注。
                 prior = blocks[first - 1]
                 if (kind in ('paragraph', 'item') and prior['kind'] in ('paragraph', 'item')
@@ -479,7 +551,7 @@ def lecture_handout(note, sections, figures):
     titles = [p for p in pages if not p['blocks'] and p['title']]
     if teaching:
         teaching_index(blocks, sections, originals, pending)
-        exercises = teaching_exercises(exercises)
+        exercises = teaching_exercises(exercises, sections, len(pages))
         if not exercises:
             return blocks, len(pages) >= 12
     elif images or titles or figures:

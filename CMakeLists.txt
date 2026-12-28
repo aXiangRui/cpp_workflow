@@ -109,6 +109,8 @@ if (BUILD_TESTING)
                     "${PROJECT_SOURCE_DIR}/tests/study/test_teaching_layout.py")
                 add_test(NAME study_teaching COMMAND "${Python3_EXECUTABLE}" -I -B
                     "${PROJECT_SOURCE_DIR}/tests/study/test_teaching.py" $<TARGET_FILE:workflow_study>)
+                add_test(NAME study_recovery COMMAND "${Python3_EXECUTABLE}" -I -B
+                    "${PROJECT_SOURCE_DIR}/tests/study/test_recovery.py" $<TARGET_FILE:workflow_study>)
             endif()
         endif()
         if (TARGET workflow_study_deps)

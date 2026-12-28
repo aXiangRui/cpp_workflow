@@ -1,6 +1,7 @@
 #pragma once
 
 #include "lecture.hpp"
+#include "teaching_edit.hpp"
 
 #include <nlohmann/json.hpp>
 #include <algorithm>
@@ -58,15 +59,15 @@ namespace workflow::study
             const auto& change = entry.at("replacement");
             static const std::set<std::string> editable{"paragraph", "definition", "knowledge_box", "exam_box",
                                                         "mistake_box", "example", "exercise", "item", "formula"};
-            const bool exercise = original.type == "exercise";
-            if (!editable.contains(original.type) || !change.is_object() || change.size() != (exercise ? 2u : 1u) ||
+            const bool needs_answer = original.type == "exercise" || original.type == "example";
+            if (!editable.contains(original.type) || !change.is_object() || change.size() != (needs_answer ? 2u : 1u) ||
                 std::find(original.pages.begin(), original.pages.end(), issue.page) == original.pages.end())
                 throw std::runtime_error("Invalid teaching replacement");
 
             // 块类型、原页和知识点均从初稿继承。题干与答案一起校验、一起替换。
             auto revised = original;
             revised.text = Text(change.at("text"));
-            if (exercise) revised.answer = Text(change.at("answer"));
+            if (needs_answer) revised.answer = Text(change.at("answer"));
             if (revised.text == original.text && revised.answer == original.answer)
                 throw std::runtime_error("Unchanged teaching replacement");
             return revised;
@@ -79,7 +80,7 @@ namespace workflow::study
         const auto& issues = data.at("issues");
         if (!data.at("id").is_number_unsigned() || data.at("id") != item.id || draft.id != item.id ||
             !issues.is_array() || issues.size() > 12 || data.at("passed").get<bool>() != issues.empty())
-            throw std::runtime_error("Inconsistent teaching review");
+            throw std::runtime_error("Inconsistent teaching review · 核对本节 id，仅在 issues 为空时设置 passed=true");
 
         SectionReview review;
         std::set<std::size_t> proposed;
@@ -89,14 +90,30 @@ namespace workflow::study
             {
                 // 先保留有依据的问题。替换不合法时仍可在报告中人工回查。
                 review.issues.push_back(teaching_review::Issue(entry, item, draft));
-                if (!entry.contains("replacement")) continue;
                 const auto& issue = review.issues.back();
-                auto revised = teaching_review::Replacement(entry, issue, draft);
+                if (!entry.contains("replacement") && !entry.contains("duplicate_of")) continue;
                 // 同一块收到多份候选时全部撤回，不按返回顺序选用。
-                if (proposed.insert(issue.block).second)
-                    review.replacements.emplace(issue.block, std::move(revised));
+                if (!proposed.insert(issue.block).second)
+                {
+                    review.rejected += 1 + review.replacements.erase(issue.block) + review.duplicates.erase(issue.block);
+                    continue;
+                }
+                if (entry.contains("duplicate_of"))
+                {
+                    const auto target = lecture::Number(entry.at("duplicate_of"));
+                    if (entry.contains("replacement") || entry.at("type") != "redundant" || !issue.block ||
+                        target == issue.block || target > draft.blocks.size()) throw std::runtime_error("Invalid duplicate");
+                    const auto& part = draft.blocks[issue.block - 1];
+                    if (std::find(part.pages.begin(), part.pages.end(), issue.page) == part.pages.end())
+                        throw std::runtime_error("Unverified duplicate");
+                    // 语义近似但无法本地核实的建议留作回查，不能据此自动删稿。
+                    if (lecture::Repeats(part, draft.blocks[target - 1])) review.duplicates.emplace(issue.block, target);
+                }
                 else
-                    review.rejected += 1 + review.replacements.erase(issue.block);
+                {
+                    auto revised = teaching_review::Replacement(entry, issue, draft);
+                    review.replacements.emplace(issue.block, std::move(revised));
+                }
             }
             catch (const nlohmann::json::exception&)
             {
@@ -127,7 +144,7 @@ namespace workflow::study
                 if (!draft.revised) draft.revised = draft.blocks;
                 auto& block = draft.revised->at(number - 1);
                 block.text = replacement.text;
-                if (block.type == "exercise") block.answer = replacement.answer;
+                block.answer = replacement.answer;
                 review.applied.push_back(number);
             }
             if (request.stop_token.stop_requested()) return {TaskState::canceled, {}};

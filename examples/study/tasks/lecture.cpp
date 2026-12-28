@@ -1,6 +1,7 @@
 #include "lecture.hpp"
 #include "classic_plan.hpp"
 #include "teaching_plan.hpp"
+#include "teaching_edit.hpp"
 #include "teaching_review.hpp"
 #include "../services.hpp"
 #include "review_notes_task.hpp"
@@ -10,12 +11,64 @@
 
 #include <nlohmann/json.hpp>
 #include <algorithm>
+#include <chrono>
 #include <iostream>
 #include <memory>
+#include <random>
 #include <set>
+#include <thread>
 
 namespace workflow::study
 {
+    void LectureService::Checked(const std::string& mode, const std::string& request,
+                                 const std::function<void(const std::string&)>& validate,
+                                 const std::string& invalid_json)
+    {
+        std::string feedback;
+        for (unsigned attempt = 0; ; ++attempt)
+        {
+            try
+            {
+                // 只有适配层明确分类的异常才允许重试。校验器在临时对象上运行，不含断点写入。
+                const auto raw = generate(mode, request, feedback);
+                try { validate(raw); }
+                catch (const nlohmann::json::exception&) { throw ResponseFault(invalid_json); }
+                catch (const std::runtime_error& e) { throw ResponseFault(e.what()); }
+                if (attempt) std::cout << "第 " << attempt << " 次恢复后校验通过。\n" << std::flush;
+                return;
+            }
+            catch (const ResponseFault& fault)
+            {
+                if (!budget) throw;
+                if (attempt >= 2 || retries >= budget || fault.retry_after > 60)
+                {
+                    const auto reason = fault.retry_after > 60 ? "服务要求等待超过 60 秒，请稍后重试" :
+                                        retries >= budget ? "本次自动恢复额度已用完" : "本步已重试 2 次";
+                    throw ResponseFault(std::string(reason) + " · " + fault.what(), fault.retry_after);
+                }
+                ++retries;
+                const bool correct = fault.retry_after < 0;
+                unsigned delay = 0;
+                if (correct)
+                {
+                    ++corrections;
+                    feedback = fault.what();
+                }
+                else
+                {
+                    // 网络重试保留上一次的校验反馈，两种失败共用同一个上限。
+                    delay = std::max(1u << attempt, static_cast<unsigned>(fault.retry_after));
+                }
+                std::cout << "第 " << attempt + 1 << "/2 次" << (correct ? "模型纠错" : "网络重试")
+                          << " · " << fault.what() << " · 已用 " << retries << '/' << budget;
+                if (delay) std::cout << " · 等待 " << delay << " 秒";
+                std::cout << '\n' << std::flush;
+                if (delay) std::this_thread::sleep_for(std::chrono::seconds(delay) +
+                    std::chrono::milliseconds(std::random_device{}() % 401));
+            }
+        }
+    }
+
     namespace
     {
         using namespace lecture;
@@ -23,12 +76,6 @@ namespace workflow::study
         void CheckBuild(const BuildResult& result)
         {
             if (!result.ok()) throw std::runtime_error(result.message);
-        }
-
-        bool IsExplanation(const std::string& type)
-        {
-            return type == "paragraph" || type == "definition" || type == "knowledge_box" ||
-                   type == "exam_box" || type == "mistake_box" || type == "example";
         }
 
         struct CoverageGaps
@@ -72,25 +119,18 @@ namespace workflow::study
                 if (!interactive) throw std::runtime_error("Missing explanation for point " + std::to_string(i));
                 missing.points.push_back(i);
             }
-            if (!explanation) throw std::runtime_error("本节没有可用的正文讲解，已停止后续请求。");
+            if (!explanation) throw std::runtime_error("本节没有可用的正文讲解，请补充 paragraph 类型的讲解。");
             if (!exercise && item.goal.empty()) throw std::runtime_error("Missing self-test and answer");
             return missing;
         }
 
-        SectionDraft Write(const SectionInput& item, const fs::path& directory,
-                           const std::shared_ptr<LectureService>& service)
+        SectionDraft ParseDraft(const SectionInput& item, const std::string& response, bool service)
         {
-            const auto text = WriteInput(item);
-            if (service)
-            {
-                std::cout << "编写第 " << item.id << " 节（课件第 " << item.pages.begin()->first << "–"
-                          << item.pages.rbegin()->first << " 页范围内，共 " << item.pages.size() << " 页）…\n" << std::flush;
-            }
             const bool teaching = !item.goal.empty();
-            const auto response = service ? service->generate(teaching ? "teach-write" : "write", text)
-                                          : GenerateHint({{}, text}, directory, "write");
             const auto data = Json::parse(response);
             SectionDraft draft{Number(data.at("id")), item.title, {}};
+            if (draft.id != item.id) throw std::runtime_error("小节编号不符，实际为 " + std::to_string(draft.id) +
+                                                             "，需要小节 id=" + std::to_string(item.id));
             for (const auto& entry : Array(data.at("blocks"), 80, "blocks"))
             {
                 DocumentBlock block;
@@ -104,7 +144,7 @@ namespace workflow::study
                         const auto row_name = field + "rows[" + std::to_string(block.rows.size()) + "]";
                         for (const auto& cell : Array(row, 6, row_name)) cells.push_back(Text(cell, 360));
                         if (cells.size() < 2 || (!block.rows.empty() && cells.size() != block.rows.front().size()))
-                            throw std::runtime_error("Invalid table width");
+                            throw std::runtime_error("Invalid table width · " + row_name + " 必须与表头等宽，每行 2–6 列");
                         block.rows.push_back(std::move(cells));
                     }
                     if (block.rows.size() < 2) throw std::runtime_error("Missing table body");
@@ -114,14 +154,24 @@ namespace workflow::study
                     static const std::set<std::string> types{"paragraph", "definition", "knowledge_box", "exam_box",
                                                              "mistake_box", "example", "exercise", "item", "formula"};
                     if (!types.contains(block.type) && !(teaching && (block.type == "supplement" || block.type == "caveat")))
-                        throw std::runtime_error("Unsupported document block");
+                        throw std::runtime_error("Unsupported document block · " + field + "type 不在允许范围");
+                    if (!entry.contains("text") || !entry.at("text").is_string())
+                        throw std::runtime_error("Invalid lecture draft JSON · " + field + "text 必须为字符串");
                     block.text = Text(entry.at("text"));
-                    if (block.type == "exercise") block.answer = Text(entry.at("answer"));
+                    if (block.type == "exercise" || (teaching && block.type == "example"))
+                    {
+                        if (!entry.contains("answer") || !entry.at("answer").is_string() ||
+                            entry.at("answer").get_ref<const std::string&>().find_first_not_of(" \t\r\n") == std::string::npos)
+                            throw std::runtime_error("Invalid lecture draft JSON · " + field + "answer 缺失或为空，请填写解答和关键步骤");
+                        block.answer = Text(entry.at("answer"));
+                    }
                 }
                 const auto limit = teaching ? item.pages.size() : (service ? 48u : 12u);
                 for (const auto& page : Array(entry.at("pages"), limit, field + "pages"))
                 {
                     const auto number = Number(page);
+                    if (service && !item.pages.contains(number))
+                        throw std::runtime_error("Unassigned slide " + std::to_string(number) + " · " + field + "pages 引用超出本节范围");
                     if (teaching && std::find(block.pages.begin(), block.pages.end(), number) != block.pages.end())
                         throw std::runtime_error("Repeated slide in block " + std::to_string(number));
                     block.pages.push_back(number);
@@ -133,13 +183,44 @@ namespace workflow::study
                 }
                 draft.blocks.push_back(std::move(block));
             }
-            const auto missing = CheckCoverage(item, draft, static_cast<bool>(service));
+            const auto missing = CheckCoverage(item, draft, service);
             for (auto number : missing.pages)
                 std::cout << "第 " << item.id << " 节正文未引用课件第 " << number
                           << (teaching ? " 页，将列入回查索引。\n" : " 页，排版时将单列原页内容。\n");
             for (auto id : missing.points)
                 std::cout << "第 " << item.id << " 节第 " << id << " 点未找到对应讲解编号，已列入待核对清单。\n";
-            if (service) service->accept();
+            return draft;
+        }
+
+        SectionDraft Write(const SectionInput& item, const fs::path& directory,
+                           const std::shared_ptr<LectureService>& service, std::vector<std::string>& covered)
+        {
+            if (item.id == 1) covered.clear();
+            const auto text = WriteInput(item, covered);
+            if (!service) return ParseDraft(item, GenerateHint({{}, text}, directory, "write"), false);
+            std::cout << "编写第 " << item.id << " 节（课件第 " << item.pages.begin()->first << "–"
+                      << item.pages.rbegin()->first << " 页范围内，共 " << item.pages.size() << " 页）…\n" << std::flush;
+            SectionDraft draft{};
+            service->Checked(item.goal.empty() ? "write" : "teach-write", text, [&](const std::string& raw)
+            {
+                draft = ParseDraft(item, raw, true);
+            }, "Invalid lecture draft JSON · 检查 id、blocks、正文和答案字段");
+            service->accept();
+            if (!item.goal.empty())
+            {
+                // 顺序迭代中只带上已校验初稿的短摘录。断点恢复同样重建，审核改稿不改变后文缓存键。
+                std::vector<std::string> topics{item.title};
+                for (const auto& block : draft.blocks)
+                {
+                    if (block.type == "definition" || block.type == "knowledge_box" ||
+                        (topics.size() == 1 && block.type == "paragraph"))
+                        topics.push_back(block.text.substr(0, block.text.find("。")));
+                    if (block.type == "table") topics.push_back(Preview(block.rows.front(), 80));
+                    if (topics.size() >= 4) break;
+                }
+                covered.push_back(Preview(topics, 210));
+                if (covered.size() > 12) covered.erase(covered.begin());
+            }
             return draft;
         }
 
@@ -159,6 +240,11 @@ namespace workflow::study
                 if (!block.answer.empty()) data["answer"] = block.answer;
                 input["blocks"].push_back(std::move(data));
             }
+            if (item.target)
+            {
+                input["target"] = item.target;
+                if (Characters(input.dump()) > 24000) input.erase("target");
+            }
             return input.dump();
         }
 
@@ -171,7 +257,7 @@ namespace workflow::study
             const auto& issues = data.at("issues");
             if (Number(data.at("id")) != item.id || !issues.is_array() || issues.size() > 12 ||
                 data.at("passed").get<bool>() != issues.empty())
-                throw std::runtime_error("Inconsistent section review");
+                throw std::runtime_error("Inconsistent section review · 核对本节 id，仅在 issues 为空时设置 passed=true");
 
             SectionReview review;
             for (const auto& entry : issues)
@@ -201,30 +287,42 @@ namespace workflow::study
             std::cout << "审核第 " << item.id << " 节…\n" << std::flush;
             if (Characters(input) > 24000)
             {
+                if (service) ++service->incomplete;
                 std::cout << "材料与初稿超过 24000 字符，未发送该节审核请求。\n";
                 return {{}, "原文与初稿合计超过 24000 字符，未发送审核请求"};
             }
 
-            // 服务、授权或断点故障沿用原有停止策略，不能当成“未发现问题”。
             const bool teaching = !item.goal.empty();
-            const auto raw = service ? service->generate(teaching ? "teach-review" : "review", input)
-                                     : GenerateHint({{}, input}, directory, "review");
             SectionReview review;
-            try
+            auto validate = [&](const std::string& raw)
             {
                 review = teaching ? ParseTeachingReview(raw, item, draft) : ParseReview(raw, item, draft);
-            }
-            catch (const Json::exception&)
+            };
+            if (service && service->budget)
             {
-                review.incomplete_reason = "审核回复的 JSON 或字段格式不正确";
+                try
+                {
+                    service->Checked(teaching ? "teach-review" : "review", input, validate,
+                                     "审核回复的 JSON 或字段格式不正确，请核对 id、passed 和 issues");
+                }
+                catch (const ResponseFault& fault)
+                {
+                    review.incomplete_reason = fault.what();
+                }
             }
-            catch (const std::runtime_error&)
+            else
             {
-                review.incomplete_reason = "审核结论、引用位置或原文摘录未通过校验";
+                const auto raw = service ? service->generate(teaching ? "teach-review" : "review", input, {})
+                                         : GenerateHint({{}, input}, directory, "review");
+                try { validate(raw); }
+                catch (const Json::exception&) { review.incomplete_reason = "审核回复的 JSON 或字段格式不正确"; }
+                catch (const std::runtime_error&) { review.incomplete_reason = "审核结论、引用位置或原文摘录未通过校验"; }
             }
             if (!review.incomplete_reason.empty() || review.rejected)
             {
-                std::cout << (review.rejected ? "部分审核意见未通过校验，已剔除。\n" : "未完成审核，保留初稿。\n");
+                if (service) ++service->incomplete;
+                std::cout << "第 " << item.id << " 节" << (review.rejected ? "部分审核意见未通过校验，已剔除。" :
+                             "未完成审核，保留初稿。" + review.incomplete_reason) << '\n' << std::flush;
                 return review;
             }
             if (service) service->accept();
@@ -254,13 +352,28 @@ namespace workflow::study
                         if (review_) report.Omit(page, reason);
                     }
                 }
-                std::size_t pending = 0, pending_pages = 0;
+                std::size_t pending = 0, pending_pages = 0, condensed = 0, characters = 0;
+                TeachingEditor editor;
                 for (std::size_t i = 0; i < drafts.size(); ++i)
                 {
                     if (request.stop_token.stop_requested()) return {TaskState::canceled, {}};
                     const auto& draft = drafts[i];
                     const auto missing = CheckCoverage(sections[i], draft, interactive_);
-                    if (review_) report.Add(sections[i], draft, missing.pages, missing.points);
+                    EditedSection edit{};
+                    if (teaching)
+                    {
+                        edit = editor.Edit(draft);
+                        const auto checked = CheckCoverage(sections[i], edit.output, true);
+                        if (checked.pages != missing.pages)
+                        {
+                            edit.output.blocks = draft.revised ? *draft.revised : draft.blocks;
+                            edit.merged.clear();
+                            edit.references.clear();
+                            std::cout << "第 " << draft.id << " 节合并后引用有变化，已恢复合并前的正文。\n";
+                        }
+                        condensed += edit.merged.size() + edit.references.size();
+                    }
+                    if (review_) report.Add(sections[i], draft, missing.pages, missing.points, edit.merged, edit.references);
                     if (draft.review && !draft.review->applied.empty())
                         std::cout << "第 " << draft.id << " 节已修订 " << draft.review->applied.size() << " 个内容块，详见审核报告。\n";
                     Json review = Json::array();
@@ -269,18 +382,31 @@ namespace workflow::study
                     pending += missing.points.size();
                     pending_pages += missing.pages.size();
                     Json blocks = Json::array();
-                    for (const auto& block : draft.revised ? *draft.revised : draft.blocks)
+                    for (const auto& block : teaching ? edit.output.blocks : draft.blocks)
+                    {
+                        if (teaching && block.type != "exercise")
+                        {
+                            characters += Characters(block.text) + Characters(block.answer);
+                            for (const auto& row : block.rows)
+                                for (const auto& cell : row) characters += Characters(cell);
+                        }
                         blocks.push_back({{"type", block.type}, {"text", block.text}, {"answer", block.answer},
                                           {"rows", block.rows}, {"pages", block.pages}});
+                    }
                     book.push_back({{"title", draft.title}, {"blocks", std::move(blocks)},
                                     {"review", std::move(review)}, {"source_pages", missing.pages}});
                     if (teaching)
                     {
                         book.back()["teaching"] = true;
                         book.back()["figures"] = sections[i].figures;
+                        book.back()["priority"] = sections[i].priority;
+                        book.back()["practice"] = sections[i].practice;
                         if (!i) book.back()["omissions"] = std::move(omissions);
                     }
                 }
+                if (teaching)
+                    std::cout << "覆盖检查发现 " << condensed << " 处可合并的重复内容，整理后正文约 "
+                              << characters << " 字符（含表格，不含自测）。\n" << std::flush;
                 auto payload = Json{{"lecture", std::move(book)}}.dump();
                 if (payload.size() > 2 * 1024 * 1024) return {TaskState::failed, "Lecture exceeds 2 MiB"};
                 if (request.stop_token.stop_requested()) return {TaskState::canceled, {}};
@@ -323,11 +449,11 @@ namespace workflow::study
     {
         if (service && (!service->generate || !service->accept)) throw std::invalid_argument("Incomplete lecture service");
         if (teaching && (!service || !service->prepare || refine_plan)) throw std::invalid_argument("Invalid teaching service");
-        auto write = [directory, service](const SectionInput& item)
+        auto write = [directory, service, covered = std::vector<std::string>{}](const SectionInput& item) mutable
         {
             try
             {
-                return Write(item, directory, service);
+                return Write(item, directory, service, covered);
             }
             catch (const Json::exception&)
             {

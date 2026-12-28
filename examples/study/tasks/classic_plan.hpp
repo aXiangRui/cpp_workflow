@@ -137,14 +137,19 @@ namespace workflow::study::lecture
             std::cout << label << "…\n" << std::flush;
             try
             {
-                const auto response = service->generate("plan", PlanInput(pages, true));
-                const auto begin = sections.size();
-                AppendPlan(pages, Json::parse(response), sections, true);
-                for (auto j = begin; j < sections.size(); ++j)
+                service->Checked("plan", PlanInput(pages, true), [&](const std::string& response)
                 {
-                    if (Characters(WriteInput(sections[j])) > 24000)
-                        throw std::runtime_error("Lecture request exceeds 24000 characters for section " + std::to_string(sections[j].id));
-                }
+                    auto remaining = pages;
+                    std::vector<SectionInput> candidate;
+                    AppendPlan(remaining, Json::parse(response), candidate, true);
+                    for (auto& item : candidate)
+                    {
+                        item.id += sections.size();
+                        if (Characters(WriteInput(item)) > 24000)
+                            throw std::runtime_error("Lecture request exceeds 24000 characters for section " + std::to_string(item.id));
+                    }
+                    for (auto& item : candidate) sections.push_back(std::move(item));
+                }, "返回的标题、知识点或页码格式错误");
                 service->accept();
             }
             catch (const Json::exception&)
@@ -203,9 +208,25 @@ namespace workflow::study::lecture
             {
                 std::cout << "复核输入过长，保留本批原规划。\n";
             }
+            else if (service && service->budget)
+            {
+                try
+                {
+                    service->Checked("refine-plan", input, [&](const std::string& raw)
+                    {
+                        auto remaining_pages = pages;
+                        revised = ParseRefinement(raw, remaining_pages, result.size(), true);
+                    }, "规划复核方案格式错误，请返回完整分节方案或仅返回 keep 为 true 的对象");
+                    service->accept();
+                }
+                catch (const ResponseFault& fault)
+                {
+                    std::cout << "复核方案未通过校验，保留本批原规划。" << fault.what() << '\n';
+                }
+            }
             else
             {
-                const auto raw = service ? service->generate("refine-plan", input)
+                const auto raw = service ? service->generate("refine-plan", input, {})
                                          : GenerateHint({{}, input}, directory, "refine-plan");
                 bool valid = true;
                 try

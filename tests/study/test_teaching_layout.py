@@ -7,7 +7,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'examples/study'))
-from slide_notes import handout, reading_lines
+from slide_notes import handout, question_only, reading_lines
 from adapter import slide_tex
 from image_adapter import figures as read_figures
 
@@ -179,6 +179,68 @@ class TeachingLayout(unittest.TestCase):
                          [f'{i}. {q}' for i, q in enumerate(questions, 1)])
         self.assertIn('定义域如何确定？', str(blocks))
         self.assertIn('例题 2 中的条件', str(blocks))
+
+    def test_teaching_question_removes_only_explicit_trailing_solution(self):
+        blocks, _ = layout(section(
+            part('exercise', '判断题：物理拓扑一定等同于逻辑拓扑。答案：错误。两者可以不同。', 3, '答案：错误，两者可不同。'),
+            part('exercise', '判断题：物理拓扑一定等同于逻辑拓扑。', 7, '错误，两者可不同。'),
+            part('exercise', '【自测题】怎样区分？\n【参考答案】观察连接。', 11, '观察连接。')))
+        self.assertEqual([(b['text'], b['source']) for b in blocks if b['kind'] == 'item'], [
+            ('1. 判断题：物理拓扑一定等同于逻辑拓扑。', '〔课件 3、7〕'), ('2. 怎样区分？', '〔课件 11〕')])
+        self.assertEqual([b['text'] for b in blocks if b['kind'] == 'answers'], ['错误，两者可不同。', '观察连接。'])
+        for marker in ['答案：', '答案: ', '【答案】', '【答案】：', '参考答案与解析：']:
+            self.assertEqual(question_only('如何选择？' + marker + '丙', '丙。理由如下。'), '如何选择？')
+        self.assertEqual(question_only('说明原因\n【答案】甲', '甲。理由如下。'), '说明原因')
+
+    def test_protected_question_text(self):
+        for question in ['请判断“是否成功？答案：是。”', '请判断「是否成功？【答案】是。」',
+                         '请分析 print("问题？答案：是")', '阅读 `问题？答案：是`',
+                         '阅读以下代码。\n```\n问题？\n答案：是\n```',
+                         '变量名为答案：请说明含义。', '题目？答案：____', '题目？答案：',
+                         '判断学生给出的答案。答案：否。', '问题？答案：是。请指出错误。',
+                         '题目？答案：是。请判断这位学生的答案是否正确？', '【答案】字段为何为空？']:
+            with self.subTest(question=question):
+                self.assertEqual(question_only(question, '是'), question)
+        for answer in ['', ' ', '略', '同上', '答案：']:
+            self.assertEqual(question_only('题目？答案：是', answer), '题目？答案：是')
+
+    def test_chapter_quota_order_coverage_and_merged_citations(self):
+        for pages, limit in [(30, 6), (61, 7), (100, 10), (101, 11), (150, 12)]:
+            note = '# 讲义\n' + ''.join(f'## {n}\t页\nP\t0\t原文\n' for n in range(1, pages + 1))
+            sections = [section(part('exercise', f'名词{i}是什么？', i, '解释'),
+                                part('exercise', f'如何解释机制{i}？', i, f'推理{i}'),
+                                title=f'概念{i}', priority='core' if i == 5 else 'standard', practice=i in (5, 17))
+                        for i in range(1, 23)]
+            sections.append(section(part('exercise', '如何解释机制5？', 27, '推理5'), priority='brief'))
+            blocks, _ = handout(note, json.dumps(dict(lecture=sections)))
+            questions = [b for b in blocks if b['kind'] == 'item']
+            answers = [b for b in blocks if b['kind'] == 'answers']
+            ids = [int(b['text'][2:]) for b in answers]
+            with self.subTest(pages=pages):
+                self.assertEqual(len(ids), limit)
+                self.assertEqual(ids, sorted(set(ids)))
+                self.assertIn(5, ids)
+                self.assertIn(17, ids)
+                self.assertIn(22, ids)
+                self.assertEqual([b['text'] for b in questions],
+                                 [f'{i}. 如何解释机制{n}？' for i, n in enumerate(ids, 1)])
+                self.assertEqual([b['lead'] for b in answers], [f'第 {i} 题' for i in range(1, limit + 1)])
+                self.assertEqual([b['source'] for b in answers], [b['source'] for b in questions])
+                self.assertEqual(answers[ids.index(5)]['source'], '〔课件 5、27〕')
+
+    def test_few_topics_per_section_cap_and_alternate_answers(self):
+        blocks, _ = layout(section(part('exercise', '如何选择？', 3, '条件一用甲'),
+                                   part('exercise', '如何选择？', 7, '条件二用乙'),
+                                   *[part('exercise', f'题{i}？', answer='答') for i in range(10)]),
+                           section(part('exercise', '另一主题？', 11, '独立答案'), title='应用'))
+        self.assertEqual([b['text'] for b in blocks if b['kind'] == 'answers'],
+                         ['条件一用甲', '条件二用乙', '答', '独立答案'])
+
+    def test_large_legacy_exercise_set_is_unchanged(self):
+        legacy = dict(title='旧版', blocks=[part('exercise', f'题{i}？答案：原文', 3, '答案：原文') for i in range(20)])
+        blocks, _ = layout(legacy)
+        self.assertEqual([b['text'] for b in blocks if b['kind'] == 'item'],
+                         [f'{i + 1}. 题{i}？答案：原文（课件第 3 页）' for i in range(20)])
 
     def test_legacy_lecture_keeps_original_text_review_and_exercises(self):
         legacy = dict(title='旧版', blocks=[part('example', '例题：原文'),

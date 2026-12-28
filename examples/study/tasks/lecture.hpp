@@ -9,6 +9,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <stdexcept>
 
 namespace workflow::study
 {
@@ -22,6 +23,9 @@ namespace workflow::study
         // 教学版只规定学习目标，不要求逐个知识点打号。
         std::string goal{};
         std::vector<std::size_t> figures{};
+        std::string priority = "standard";
+        std::size_t target = 0;
+        bool practice = false, example = false;
     };
 
     struct DocumentBlock
@@ -44,6 +48,7 @@ namespace workflow::study
         std::map<std::size_t, DocumentBlock> replacements{};
         std::size_t rejected = 0;
         std::vector<std::size_t> applied{};
+        std::map<std::size_t, std::size_t> duplicates{};
     };
 
     struct SectionDraft
@@ -60,12 +65,24 @@ namespace workflow::study
     using LectureNoteWriter = ModelTask<SectionInput, SectionDraft>;
     using ReviewSection = std::function<SectionReview(const SectionInput&, const SectionDraft&)>;
 
+    // 仅封装可重试的传输或回复错误。权限、断点和本地故障不走此路径。
+    struct ResponseFault : std::runtime_error
+    {
+        explicit ResponseFault(const std::string& reason, int seconds = -1)
+            : std::runtime_error(reason), retry_after(seconds) {}
+        int retry_after; // -1 表示需要纠正回复，其余为服务端要求等待的最短秒数。
+    };
+
     // 快速模式共用一次授权，只有通过结构与覆盖检查的结果才可保存进度。
     struct LectureService
     {
-        std::function<std::string(const std::string& mode, const std::string& request)> generate;
+        std::function<std::string(const std::string& mode, const std::string& request, const std::string& feedback)> generate;
         std::function<void()> accept;
         std::function<void(std::size_t pages, std::size_t plans, std::size_t refinements, bool review)> prepare;
+        std::size_t budget = 0, retries = 0, corrections = 0, incomplete = 0;
+
+        void Checked(const std::string& mode, const std::string& request,
+                     const std::function<void(const std::string&)>& validate, const std::string& invalid_json);
     };
 
     // 子图契约固定为 item → result，可独立注入本地编写器。

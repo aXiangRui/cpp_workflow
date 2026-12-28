@@ -75,7 +75,8 @@ async def exercise(slides):
         uri = '/api/jobs/' + job['id']
         assert (await client.post('/api/jobs', data=data)).status == 409
         task = await wait_for('ready')
-        assert task['maximum'] == 12 and task['pages'] == 5 and not server.calls
+        assert task['maximum'] == 18 and task['pages'] == 5 and not server.calls
+        assert any('6 次自动恢复额度已计入上限' in line for line in task['events'])
         assert nodes(task) == ['import', 'extract', 'render', 'knowledge', 'plan'], task
         assert (await client.post(uri + '/authorize', data=b'bad\nkey')).status == 400
         canceled = await (await client.post(uri + '/cancel')).json()
@@ -101,7 +102,7 @@ async def exercise(slides):
         job = await (await client.post('/api/jobs?teaching=0&refine=1&review=0', data=data)).json()
         uri = '/api/jobs/' + job['id']
         assert job['settings'] == dict(teaching=False, review=False)
-        assert (await wait_for('ready'))['maximum'] == 6 and not server.calls
+        assert (await wait_for('ready'))['maximum'] == 12 and not server.calls
         assert (await client.post(uri + '/cancel')).status == 200
         assert (await client.post(uri + '/delete')).status == 200
 
@@ -126,7 +127,7 @@ async def exercise(slides):
         uri = '/api/jobs/' + job['id']
         task = await wait_for('ready')
         assert task['settings'] == dict(teaching=True, review=True)
-        assert task['maximum'] == 5 and task['pages'] == 2 and not server.calls
+        assert task['maximum'] == 11 and task['pages'] == 2 and not server.calls
         assert nodes(task) == ['import', 'extract', 'render', 'knowledge', 'overview', 'syllabus'], task
         assert task['events'][-1].endswith('[authorize]') and '第 2 个子步骤 [dedupe]' in task['events']
         assert (await client.post(uri + '/authorize', data=b'local-only-token')).status == 200
@@ -154,6 +155,35 @@ async def exercise(slides):
         assert (await client.post(uri + '/delete')).status == 200
         assert (await client.get(uri)).status == 404
         print('OK: explicit classic, teaching, local title, 3 local requests, verified revision, PDF and report')
+
+        # 取消发生在服务要求的等待窗口里，后续自动重试不得发出。
+        class Busy(server.RequestHandlerClass):
+            def do_POST(self):
+                self.rfile.read(int(self.headers['Content-Length']))
+                server.calls.append('busy')
+                self.send_response(429)
+                self.send_header('Retry-After', '4')
+                self.end_headers()
+
+        server.RequestHandlerClass = Busy
+        server.calls.clear()
+        job = await (await client.post('/api/jobs?teaching=1&review=0', data=slides.input.read_bytes())).json()
+        uri = '/api/jobs/' + job['id']
+        await wait_for('ready')
+        assert not server.calls
+        assert (await client.post(uri + '/authorize', data=b'local-only-token')).status == 200
+        async with asyncio.timeout(15):
+            while True:
+                task = await (await client.get(uri)).json()
+                assert task['state'] == 'running', task
+                if any('第 1/2 次网络重试' in e and '等待 4 秒' in e for e in task['events']):
+                    break
+                await asyncio.sleep(.1)
+        assert (await (await client.post(uri + '/cancel')).json())['state'] == 'canceled'
+        await asyncio.sleep(4.6)
+        assert server.calls == ['busy']
+        assert (await client.post(uri + '/delete')).status == 200
+        print('OK: cancel during HTTP 429 backoff, no later request')
 
 
 if __name__ == '__main__':

@@ -86,12 +86,22 @@ namespace workflow::study::lecture
         return std::count_if(text.begin(), text.end(), [](unsigned char c) { return (c & 0xC0) != 0x80; });
     }
 
-    inline std::string WriteInput(const SectionInput& item)
+    inline std::string WriteInput(const SectionInput& item, const std::vector<std::string>& covered = {})
     {
         nlohmann::ordered_json input{{"id", item.id}, {"title", item.title}, {"outline", item.outline}};
         if (item.goal.empty()) input["points"] = item.points;
         else input["goal"] = item.goal;
         for (const auto& [number, lines] : item.pages) input["pages"][std::to_string(number)] = lines;
+        if (item.target)
+        {
+            input["editing"] = {{"priority", item.priority}, {"target", item.target},
+                                {"practice", item.practice}, {"example", item.example}};
+            if (!covered.empty()) input["covered"] = covered;
+            // 原文与页码优先。极长的单页先让出历史提示、目录的空间。
+            if (Characters(input.dump()) > 24000) input.erase("covered");
+            if (Characters(input.dump()) > 24000) input["outline"] = Json::array();
+            if (Characters(input.dump()) > 24000) input.erase("editing");
+        }
         return input.dump();
     }
 }

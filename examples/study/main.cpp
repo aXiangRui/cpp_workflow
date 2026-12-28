@@ -65,7 +65,7 @@ namespace
 
 用法
   workflow_study                     输入本地 PPTX 路径和 API Key，自动生成图文讲义
-  workflow_study INPUT.pptx [--teaching | --classic [--refine-plan]] [--review] [--vision [--redraw]] [--illustrate]
+  workflow_study INPUT.pptx [--teaching | --classic [--refine-plan]] [--review] [--auto-repair] [--vision [--redraw]] [--illustrate]
   workflow_study --summary [INPUT.pptx]  使用原来的分批摘要和逐页提纲模式
   默认本地提取图片，调用 DeepSeek deepseek-flash 统筹全章、逐节编写并追踪来源。
   输入密钥前显示文字请求上限，每次可能计费。文字进度可恢复，成功导出后清除。
@@ -98,7 +98,8 @@ namespace
   --teaching  交互默认。按学习目标编写，记录取舍，按需出题。配合 --review 时会采用通过校验的局部改稿。
   --classic   交互兼容模式。逐点覆盖、每节出题，审核仅写报告。旧任务可用此选项续跑。
   --refine-plan  启用经典规划复核，每个规划批次最多增加一次文字请求，可能计费。
-  --review   仅用于讲义。每节发送原页文字、表格和初稿审核，最多额外计费一次，输出同名 .review.txt 报告。
+  --review   仅用于讲义。每节发送原页文字、表格和初稿审核，输出同名 .review.txt 报告。
+  --auto-repair  交互讲义启用限次重试与纠错。每步最多重试两次，整次最多额外计费六次，审核失败时可保留初稿。
   --images   本地提取原图与渲染复杂页，可与分节、增强或整章讲义组合。
   --vision   包含 --images。逐页发送可用插图或整页画面给视觉模型，可能多次计费。
   --redraw   须显式添加 --vision。按视觉模型的结构描述重绘，无法重绘时保留原图。
@@ -198,6 +199,7 @@ PowerShell 示例（在程序所在目录运行）
         bool classic = false;
         bool refine_plan = false;
         bool review = false;
+        bool auto_repair = false;
         bool images = false;
         bool vision = false;
         bool redraw = false;
@@ -279,7 +281,7 @@ PowerShell 示例（在程序所在目录运行）
         StudyNodes nodes;
 #ifdef WORKFLOW_STUDY_LECTURE
         if (book && WebInput(input)) nodes = WebNodes();
-        auto session = book ? std::make_shared<LectureSession>(input) : nullptr;
+        auto session = book ? std::make_shared<LectureSession>(input, options.auto_repair || WebInput(input)) : nullptr;
 #else
         (void)input;
 #endif
@@ -417,7 +419,8 @@ PowerShell 示例（在程序所在目录运行）
             for (const auto& flag : flags)
             {
                 if (summary || (flag != "--vision" && flag != "--redraw" && flag != "--illustrate" &&
-                                flag != "--refine-plan" && flag != "--review" && flag != "--teaching" && flag != "--classic"))
+                                flag != "--refine-plan" && flag != "--review" && flag != "--auto-repair" &&
+                                flag != "--teaching" && flag != "--classic"))
                     throw std::invalid_argument("Invalid interactive option. See --help");
                 args.push_back(flag);
             }
@@ -438,6 +441,7 @@ PowerShell 示例（在程序所在目录运行）
                 else if (args[i] == "--classic" && quick && !options.classic) options.classic = true;
                 else if (args[i] == "--refine-plan" && !options.refine_plan) options.refine_plan = true;
                 else if (args[i] == "--review" && !options.review) options.review = true;
+                else if (args[i] == "--auto-repair" && quick && !options.auto_repair) options.auto_repair = true;
                 else if (args[i] == "--images" && !options.images) options.images = true;
                 else if (args[i] == "--vision" && !options.vision) options.vision = true;
                 else if (args[i] == "--redraw" && !options.redraw) options.redraw = true;

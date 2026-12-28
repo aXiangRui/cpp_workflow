@@ -29,7 +29,7 @@ function warn(message = '') {
   if (message) $('alert').scrollIntoView({block:'nearest'});
 }
 function show(part, title, text = '') {
-  for (const id of ['confirm','instructions','text']) $(id).hidden = id !== part;
+  for (const id of ['confirm','instructions','text','failureHistory']) $(id).hidden = id !== part;
   $('title').textContent = title;
   $('text').textContent = text;
   $('modal').showModal();
@@ -55,13 +55,13 @@ function paintOptions() {
   }
   const teaching = !legacy && $('teaching').checked;
   $('planTitle').textContent = legacy ? '规划复核' : '全章教学规划';
-  $('planHint').textContent = legacy ? '经典模式，每批最多复核一次' : '按教学目标取舍内容，关闭用经典模式';
+  $('planHint').textContent = legacy ? '经典模式，每批最多复核一次' : '按重点分配篇幅、合并重复讲解、精选自测';
   $('reviewTitle').textContent = teaching ? '逐节审核与修订' : '逐节审核';
   $('reviewHint').textContent = teaching ? '核对原页引用后可修订正文，另附报告' : '保留正文原稿，另附审核报告';
   $('planGuide').textContent = teaching ?
-    '根据可见页摘要和纯图页标题规划全章。通常规划一次，长课件分组规划，再逐节编写。主动略过的页面会记录取舍理由。' :
+    '按重点和材料密度分配篇幅。编写时会向同一模型发送前文短摘录以减少复述。保留必要图示和推理，按全章精选自测。关闭后使用经典模式。' :
     '经典模式按批规划，再逐节编写。' + (legacy && $('teaching').checked ? '规划复核每批最多增加一次请求。' : '');
-  $('reviewGuide').textContent = $('review').checked ? '每节最多再发送一次初稿和原文用于审核，另附审核报告。' +
+  $('reviewGuide').textContent = $('review').checked ? '每节会另发初稿和原文用于审核，另附审核报告。' +
     (teaching ? '仅采用与原段落来源一致且通过本地校验的文本修订，不另发修订请求。' : '只在报告中列出建议，保留正文原稿。') :
     '未开启逐节审核，只生成 PDF 讲义。';
 }
@@ -76,14 +76,14 @@ const nodeInfo = {
   knowledge: ['整理原文', '整理原页文字和表格，供规划与编写使用。'],
   overview: ['全章概览', '汇总可见文字、表格与纯图页标题。'],
   authorize: ['确认调用', '首次需要发出文字请求时暂停，确认模型与请求上限。已经缓存的步骤可跳过授权。'],
-  syllabus: ['教学大纲', '按学习目标规划章节，核对来源和略过理由。'],
+  syllabus: ['教学大纲', '合并相关主题，按重点分配正文篇幅和出题位置，核对来源和略过理由。'],
   plan: ['分批规划', '根据每批原页摘录分节并列出知识点。'],
   refine_plan: ['规划复核', '复核每批的分节方案，保留通过校验的调整。'],
   chapters: ['逐节循环', '依次执行所有小节。当前节结束后进入下一节，全部处理完再核对来源。'],
   writer: ['编写正文', '取出本节原始材料，编写正文并核对引用。'],
   review: ['逐节审核', '对照课件检查本节初稿。执行完成不代表审核没有发现问题。'],
   revision: ['选择性修订', '在本机校验并应用合格的改稿，没有合适改稿时保留原文。'],
-  coverage: ['核对来源', '汇总各节内容，检查未引用的页码及待核对事项。'],
+  coverage: ['核对来源', '汇总各节内容，检查未引用的页码。教学模式还会合并重复讲解，复查来源是否完整。'],
   material: ['组织讲义', '汇总正文、目录、图像清单和可选的审核意见。'],
   match: ['图文匹配', '按原始引用页、图页与标题匹配图示，排入对应小节。'],
   typeset: ['编译 PDF', '本机排版引擎生成讲义，按需更新目录页码。'],
@@ -136,6 +136,96 @@ function flowPosition(task, teaching) {
   if (task?.state === 'done') position.id = 'end';
   return position;
 }
+
+// 每轮执行有独立的标记。只把诊断字段写入历史，任务访问标识仍只保留在当前标签页。
+const failureKey = 'renector.failures.v1';
+let failures = [], attempt;
+function beginAttempt(number = 1) {
+  attempt = {number, started:Date.now(), recorded:false, tag:crypto.randomUUID()};
+}
+function diagnostic(value) {
+  return String(value || '').replace(/[\r\n\u0000-\u001f\u202a-\u202e\u2066-\u2069]+/g,' ')
+    .replace(/(?:bearer\s+|(?:api[_ -]?key|authorization|token)\s*[:=]\s*|sk-)[^\s，。；]+/gi,'[已隐藏]')
+    .replace(/(?:https?:\/\/|[a-z]:[\\/]|\\\\|\/(?:home|Users|tmp|var)\/)[^，。；）]*/gi,'[本机地址已隐藏]')
+    .slice(0, 400);
+}
+function failureText(entry) {
+  return [entry.heading, entry.when, entry.context, entry.error, '', '停止前的运行记录',
+    ...entry.events].join('\n');
+}
+function renderFailures() {
+  $('failureCount').textContent = failures.length;
+  $('failureCount').hidden = !failures.length;
+  $('noFailures').hidden = !!failures.length;
+  $('downloadFailures').hidden = $('forgetFailures').hidden = !failures.length;
+  $('failureList').replaceChildren();
+  if ($('failureHistory').hidden) return;
+  for (const [index, entry] of failures.entries()) {
+    const details = document.createElement('details');
+    details.open = index === 0;
+    const summary = document.createElement('summary');
+    summary.textContent = entry.heading;
+    const meta = document.createElement('small');
+    meta.textContent = `${entry.when} · ${entry.name}`;
+    const error = document.createElement('strong');
+    error.textContent = entry.error;
+    summary.append(meta, error);
+    const context = document.createElement('p');
+    context.textContent = entry.context;
+    const body = document.createElement('pre');
+    body.tabIndex = 0;
+    body.setAttribute('aria-label','停止前的运行记录');
+    body.textContent = entry.events.join('\n');
+    details.ontoggle = () => { if (details.open) body.scrollTop = body.scrollHeight; };
+    const copy = document.createElement('button');
+    copy.textContent = '复制报错详情';
+    copy.onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(failureText(entry));
+        copy.textContent = '已复制';
+      } catch { copy.textContent = '未能复制，请使用下载全部日志'; }
+    };
+    details.append(summary, context, copy, body);
+    $('failureList').append(details);
+  }
+}
+function loadFailures() {
+  try {
+    const list = JSON.parse(localStorage.getItem(failureKey) || '[]');
+    failures = Array.isArray(list) ? list.filter(item => Array.isArray(item?.events)).slice(0,50) : [];
+  } catch { $('storageWarning').hidden = false; }
+  renderFailures();
+}
+function saveFailures() {
+  try {
+    if (failures.length) localStorage.setItem(failureKey,JSON.stringify(failures));
+    else localStorage.removeItem(failureKey);
+    $('storageWarning').hidden = true;
+  } catch { $('storageWarning').hidden = false; }
+  renderFailures();
+}
+function recordFailure(task) {
+  if (attempt.recorded) return;
+  attempt.recorded = true;
+  if (failures.some(item => item.tag === attempt.tag)) return;
+  const pos = flowPosition(task, task.settings?.teaching);
+  const section = pos.section ? `第 ${pos.section}${pos.total ? '/' + pos.total : ''} 节` : '';
+  const heading = [nodeInfo[pos.id]?.[0] || '任务中断', section, `第 ${attempt.number} 次运行`].filter(Boolean).join(' · ');
+  const now = new Date();
+  const context = [task.settings?.teaching ? '教学模式' : '经典模式', task.settings?.review ? '开启审核' : '关闭审核',
+    task.settings?.refine && '规划复核', diagnostic(config?.model), task.pages && `${task.pages} 页材料`,
+    pos.pages, task.maximum && `请求上限 ${task.maximum} 次`,
+    attempt.started && `运行 ${Math.max(0,Math.round((now - attempt.started)/1000))} 秒`].filter(Boolean).join(' · ');
+  const events = (task.events || []).slice(-50).map(diagnostic);
+  failures.unshift({tag:attempt.tag, heading, when:now.toLocaleString('zh-CN',{hour12:false}), context,
+    name:diagnostic(file?.name?.split(/[\\/]/).pop()), error:diagnostic(task.error || '生成失败'),
+    events:events.length ? events : ['未收到运行记录']});
+  failures.length = Math.min(failures.length,50);
+  saveFailures();
+}
+window.addEventListener('storage', event => {
+  if (event.key === failureKey || event.key === null) loadFailures();
+});
 
 let diagramKey = '', selectedNode = '';
 function describeNode(id) {
@@ -241,7 +331,11 @@ function paintGraph() {
   if (skippedCrop) skip.add('crop');
   if (skippedAuthorization) skip.add('authorize');
   if (pos.seen.has('render') && index > route.indexOf('dedupe') && !pos.seen.has('dedupe')) skip.add('dedupe');
-  const status = {ready:'等待确认',failed:'失败',canceled:'已取消',canceling:'取消中'}[state] || '执行中';
+  const events = job?.events || [];
+  const recovery = state === 'running' && /^第 [12]\/2 次(模型纠错|网络重试) · /.exec(events.at(-1));
+  const summary = state === 'done' && events.find(line => /^有 \d+ 次本地修复、/.test(line));
+  const incomplete = summary && !/、0 节审核不完整。$/.test(summary);
+  const status = recovery?.[1] || {ready:'等待确认',failed:'失败',canceled:'已取消',canceling:'取消中'}[state] || '执行中';
   const stopped = ['failed','canceled','canceling'].includes(state);
   const activePhase = phases.findIndex(ids => ids.includes(pos.pausedAt || pos.id));
   [...$('milestones').children].forEach((el,i) => {
@@ -256,6 +350,7 @@ function paintGraph() {
     const done = state === 'done' || (!beforeAuth && (i < index || (pos.pausedAt && i < route.indexOf(pos.pausedAt) && i !== index)));
     const current = !done && i === index;
     el.className = skipped ? 'skipped' : done ? 'done' : current ? stopped ? 'stopped' : state === 'ready' ? 'paused' : 'current' : '';
+    if (current && recovery) el.classList.add('recovering');
     if (current) el.setAttribute('aria-current','step'); else el.removeAttribute('aria-current');
     el.setAttribute('aria-label', `${el.textContent}，${skipped ? '跳过' : done ? '已执行' : current ? status : '未执行'}`);
   });
@@ -270,9 +365,13 @@ function paintGraph() {
   const title = active ? [section,nodeInfo[pos.id][0],status].filter(Boolean).join(' · ') :
     state === 'done' && pos.total ? `已导出全部 ${pos.total} 节` : job?.detail || '';
   $('live').hidden = !job;
-  const detail = [title, section && pos.pages].filter(Boolean).join('\n');
+  const detail = [title, section && pos.pages, recovery && events.at(-1), summary,
+    incomplete && '部分小节审核不完整，请查看审核报告。'].filter(Boolean).join('\n');
   if ($('detail').textContent !== detail) $('detail').textContent = detail;
-  $('badge').dataset.state = state || '';
+  $('badge').dataset.state = recovery || incomplete ? 'attention' : state || '';
+  if (recovery || incomplete) $('badge').textContent = recovery ? status : '已生成 · 待核对';
+  $('recovery').hidden = !recovery;
+  $('recovery').textContent = recovery ? [section, nodeInfo[pos.id]?.[0], events.at(-1)].filter(Boolean).join(' · ') : '';
   $('log').hidden = !job?.events?.length;
 }
 
@@ -319,13 +418,17 @@ function select(files) {
 }
 function confirmGeneration() {
   $('target').textContent = `${config.model} · ${config.endpoint}`;
-  $('estimate').textContent = `将发送 ${job.pages} 页的${job.settings.teaching ? '可见文字、表格和图页标题' : '可见文字和表格'}，合计最多 ${job.maximum} 次文字请求`;
-  $('notice').textContent = '课件中的图片保留在本机。' + $('planGuide').textContent + $('reviewGuide').textContent;
+  const budget = job.events.find(line => /^有 \d+ 次自动恢复额度/.test(line));
+  $('estimate').textContent = `将发送 ${job.pages} 页的${job.settings.teaching ? '可见文字、表格和图页标题' : '可见文字和表格'}，合计最多 ${job.maximum} 次文字请求。` + (budget || '');
+  $('notice').textContent = '课件中的图片保留在本机。' + $('planGuide').textContent + $('reviewGuide').textContent +
+    (budget ? '网络重试和模型纠错也可能计费。' + (job.settings.review ? '审核重试仍失败时可保留初稿，并在报告中标注。' : '') : '');
   show('confirm','确认模型调用');
 }
 function update(next) {
   clearTimeout(timer);
   const previous = job?.state;
+  if (next?.id && (!attempt || (job?.id && next.id !== job.id))) beginAttempt();
+  if (next?.id && terminal.includes(previous) && !terminal.includes(next.state)) beginAttempt(attempt.number + 1);
   if (!next && config?.teaching && planOption() === 'refine') $('teaching').checked = true;
   // 服务器只保留最近 50 条事件。长任务仅需记住可选分支是否跳过，不保存正文或密钥。
   if (!next || next.id !== job?.id || (next.state === 'preparing' && terminal.includes(previous))) {
@@ -337,9 +440,15 @@ function update(next) {
     if (seen.has('render') && seen.has('dedupe')) skippedCrop = !seen.has('crop');
     if (seen.has('authorize') || ['running','ready'].includes(job.state)) skippedAuthorization = false;
     else if (seen.has('import') && seen.has('verify') && job.events.some(line => line.startsWith('已恢复本地进度'))) skippedAuthorization = true;
-    sessionStorage.setItem(saved, JSON.stringify({id:job.id,name:file.name,size:file.size,skippedCrop,skippedAuthorization}));
+    if (job.state === 'failed') recordFailure(job);
+    try {
+      sessionStorage.setItem(saved, JSON.stringify({id:job.id,name:file.name,size:file.size,skippedCrop,skippedAuthorization,attempt}));
+    } catch { $('storageWarning').hidden = false; }
   }
-  else sessionStorage.removeItem(saved);
+  else {
+    attempt = null;
+    try { sessionStorage.removeItem(saved); } catch { $('storageWarning').hidden = false; }
+  }
   paint(); warn(job?.error);
   if (!job) return;
   if (job.state === 'ready' && previous !== 'ready' && $('key').value && !$('modal').open) confirmGeneration();
@@ -373,6 +482,7 @@ async function action(name) {
       if (job) await request(path('/delete'), '');
       file = null; $('file').value = ''; $('key').value = ''; update(null);
     } else if (name === 'upload') {
+      beginAttempt();
       const option = planOption();
       const settings = {[option]:$('teaching').checked,review:$('review').checked};
       job = {state:'uploading',stage:0,detail:'正在导入本地课件',settings}; paint();
@@ -385,6 +495,7 @@ async function action(name) {
       update(await request(path('/' + name),''));
     }
   } catch (error) {
+    if (name === 'upload' && [400,413].includes(error.status)) recordFailure({...job,error:error.message});
     if (!job?.id || error.status === 404) { if (job?.id) file = null; update(null); }
     else timer = setTimeout(poll, 1200);
     warn(error.message);
@@ -417,6 +528,20 @@ async function getFile(kind, preview = false) {
   } catch (e) { warn(e.message); }
 }
 $('guide').onclick = () => show('instructions','使用说明');
+$('failures').onclick = () => { show('failureHistory','报错日志'); renderFailures(); };
+$('forgetFailures').onclick = () => {
+  if (!window.confirm('清空本浏览器保存的全部报错日志？当前任务和生成进度将保留。')) return;
+  failures = [];
+  saveFailures();
+};
+$('downloadFailures').onclick = () => {
+  const text = failures.map(failureText).join('\n\n────────────────────────\n\n');
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob(['\ufeff',text],{type:'text/plain;charset=utf-8'}));
+  link.download = '精研讲义-报错日志.txt';
+  $('failureHistory').append(link); link.click(); link.remove();
+  setTimeout(() => URL.revokeObjectURL(link.href),30000);
+};
 $('locate').onclick = () => $('route').querySelector('[aria-current]')?.scrollIntoView({block:'center'});
 $('hideInfo').onclick = () => { $('steps').querySelector('[aria-expanded=true]')?.focus(); describeNode(''); };
 $('dismiss').onclick = $('back').onclick = () => $('modal').close();
@@ -444,6 +569,7 @@ $('drop').ondragover = () => { if (!job) $('drop').classList.add('drag'); };
 $('drop').ondragleave = () => $('drop').classList.remove('drag');
 $('drop').ondrop = e => { $('drop').classList.remove('drag'); select(e.dataTransfer.files); };
 async function init() {
+  loadFailures();
   paint();
   try {
     config = await request('/api/config');
@@ -452,9 +578,11 @@ async function init() {
     $('model').title = config.endpoint;
     $('online').textContent = config.installed ? '本地服务已连接' : '生成器未安装';
     $('online').classList.toggle('ok',config.installed);
-    const last = JSON.parse(sessionStorage.getItem(saved));
+    let last;
+    try { last = JSON.parse(sessionStorage.getItem(saved)); } catch { $('storageWarning').hidden = false; }
     if (last) {
       file = last;
+      attempt = last.attempt;
       skippedCrop = !!last.skippedCrop;
       skippedAuthorization = !!last.skippedAuthorization;
       job = {id:last.id};

@@ -724,6 +724,21 @@ h2 svg {
   color: #815006;
 }
 
+#steps button.current.recovering,#badge[data-state=attention],#recovery {
+  color: #91420b;
+  background: #fff2df;
+  border-color: #ea9444;
+  box-shadow: none;
+}
+#recovery {
+  border-left: 3px solid;
+  border-radius: 6px;
+  font-size: 13px;
+  padding: 8px 12px;
+  margin-bottom: 14px;
+  overflow-wrap: anywhere;
+}
+
 #steps button:hover,#steps button[aria-expanded=true] {
   border-color: #4386b9;
   box-shadow: 0 0 0 2px #dceefc;
@@ -826,6 +841,24 @@ footer span {
   background: #fff0e9;
   overflow-wrap: anywhere;
 }
+
+.progress .heading { flex-wrap: wrap; gap: 10px; }
+#failures { margin-left: auto; font-size: 13px; color: var(--review-blue); }
+#failureCount { min-width: 20px; padding: 0 5px; border-radius: 12px; background: #fff0e9; color: #943b1a; }
+#storageWarning { margin-top: 12px; color: #903d27; font-size: 13px; }
+dialog:has(#failureHistory:not([hidden])) { width: min(700px,94vw); }
+.historyActions { display: flex; gap: 18px; margin: 16px 0 12px; }
+.historyActions button,#failureList button { color: var(--review-blue); font-weight: 600; }
+#forgetFailures { color: #903d27; }
+#noFailures { text-align: center; padding: 28px 10px; background: var(--pale); border-radius: 10px; }
+#failureList details { margin-top: 10px; border: 1px solid var(--line); border-radius: 10px; overflow-wrap: anywhere; }
+#failureList summary { cursor: pointer; padding: 13px 15px; color: var(--review-blue); font-weight: 600; }
+#failureList small { display: block; margin: 4px 0; color: var(--muted); font-weight: 400; font-size: 13px; }
+#failureList strong { display: block; font-weight: 500; color: #903d27; }
+#failureList p { font-size: 13px; margin: 0 15px; }
+#failureList pre { font-size: 13px; background: #f5f8fb; padding: 14px; margin: 0; word-break: break-word;
+  max-height: min(25dvh,210px); overflow: auto; border-radius: 0 0 10px 10px; }
+#failureList button { margin: 12px 15px; }
 
 #result {
   border-style: solid;

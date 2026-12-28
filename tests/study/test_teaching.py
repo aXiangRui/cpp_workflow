@@ -81,6 +81,111 @@ class Teaching(unittest.TestCase):
         self.assertEqual([int(n) for s in sections for n in s['pages']], list(range(1, 182)))
         self.assertIn('字' * 12500, sections[0]['pages']['1'])
 
+    def test_chapter_budget_and_carry_over(self):
+        deck(self.input, [(1, shape(f'原文{i:03}')) for i in range(100)])
+        server, env = self.model()
+        def reply(data):
+            if 'id' not in data:
+                return json.dumps(dict(sections=[dict(title=f'主题{i}', goal='掌握原理',
+                    priority=('brief' if i == 0 else 'core' if i == 1 else 'standard'),
+                    pages=list(range(i * 5 + 1, i * 5 + 6))) for i in range(20)]))
+            return json.dumps(dict(id=data['id'], blocks=[dict(type='definition', text=f'初稿定义{data["id"]}。',
+                pages=list(map(int, data['pages'])))]))
+        server.content = reply
+        env['STUDY_PDF_ENGINE'] = 'invalid'
+        log = self.quick(2, 'private-quick-token\n', self.input, book=True, **env)
+        self.assertIn('coverage  OK', log)
+        self.assertEqual(len(server.calls), 21)
+        self.assertIn('12 至 16 节', server.calls[0][1]['messages'][0]['content'])
+        calls = [json.loads(b['messages'][1]['content']) for _, b in server.calls[1:]]
+        budgets = [c['editing'] for c in calls]
+        self.assertLessEqual(sum(b['target'] for b in budgets), 20000)
+        self.assertLess(budgets[0]['target'], budgets[2]['target'])
+        self.assertGreater(budgets[1]['target'], budgets[2]['target'])
+        self.assertEqual(sum(b['practice'] for b in budgets), 10)
+        self.assertEqual(sum(b['example'] for b in budgets), 8)
+        self.assertFalse(budgets[0]['practice'] or budgets[0]['example'])
+        self.assertNotIn('covered', calls[0])
+        self.assertIn('初稿定义1', calls[1]['covered'][0])
+        self.assertEqual(len(calls[-1]['covered']), 12)
+        self.assertTrue(all(len(b['messages'][1]['content']) <= 24000 for _, b in server.calls))
+        log = self.quick(2, '', self.input, book=True, **env)
+        self.assertEqual(log.count('已恢复'), 21)
+        self.assertEqual(len(server.calls), 21)
+
+    def test_edit_keeps_sources_conditions_and_original_review_numbers(self):
+        if not (fixtures['TYPST'].is_file() or shutil.which('typst') or shutil.which('xelatex')):
+            self.skipTest('requires a PDF engine')
+        deck(self.input, [(1, shape('星形连接')), (1, shape('拓扑说明')), (1, shape('组网设计'))])
+        server, env = self.model()
+        definition = '物理拓扑描述节点之间实际线路的连接方式，逻辑拓扑描述数据传输时各节点之间的逻辑连接方式。'
+        def issue(block, target):
+            return dict(type='redundant', block=block, page=1, quote='星形连接', problem='重复',
+                        suggestion='保留表格', duplicate_of=str(target))
+        def reply(data):
+            if 'id' not in data:
+                return json.dumps(dict(sections=[dict(title='概念', goal='比较拓扑', pages=[1, 2]),
+                    dict(title='应用', goal='说明选型', pages=[3])]))
+            if 'blocks' in data:
+                if data['id'] == 2:
+                    return json.dumps(dict(id=2, passed=True, issues=[]))
+                return json.dumps(dict(id=1, passed=False, issues=[issue(2, 3), issue(4, 3), issue(5, 3),
+                    dict(type='unclear', block=8, page=1, quote='星形连接', problem='冗长', suggestion='简写',
+                         replacement=dict(text='核对中心节点。'))]))
+            if data['id'] == 2:
+                return json.dumps(dict(id=2, blocks=[dict(type='definition', pages=[3], text=definition),
+                    dict(type='paragraph', pages=[3], text='双星形需要考虑两个中心的互联。')]))
+            return json.dumps(dict(id=1, blocks=[dict(type='definition', pages=[1], text=definition),
+                dict(type='item', pages=[1], text='星形：结构简单，易管理。'),
+                dict(type='table', pages=[1], rows=[['类型', '特点', '维护'], ['星形', '结构简单', '易管理']]),
+                dict(type='item', pages=[1], text='星形：结构简单，存在单点故障。'),
+                dict(type='formula', pages=[1], text='N = 2'),
+                dict(type='paragraph', pages=[1], text='速率要求取决于业务需求。'),
+                dict(type='paragraph', pages=[2], text='速率要求取决于业务需求。'),
+                dict(type='paragraph', pages=[1], text='旧稿待修改。')]))
+        server.content = reply
+        log = self.quick(0, 'private-quick-token\n', self.input, '--review', book=True, **env)
+        self.assertEqual(len(server.calls), 5)
+        self.assertIn('3 处可合并', log)
+        report = next(self.input.parent.glob('*.review.txt')).read_text(encoding='utf-8')
+        for s in ['第 2 块并入第 3 块', '第 7 块并入第 6 块', '改为回看第 1 节', '核对中心节点。']:
+            self.assertIn(s, report)
+        self.assertNotIn('正文未引用', report)
+        if shutil.which('pdftotext'):
+            pdf = next(self.input.parent.glob('*.pdf'))
+            text = ''.join(subprocess.check_output(['pdftotext', '-enc', 'UTF-8', str(pdf), '-']).decode().split())
+            self.assertEqual(text.count('速率要求取决于业务需求'), 1)
+            self.assertEqual(text.count('物理拓扑描述节点'), 1)
+            for s in ['N=2', '存在单点故障', '核对中心节点', '定义与说明见第1节', '〔课件1–2〕']:
+                self.assertIn(s, text)
+            self.assertNotIn('星形：结构简单，易管理。', text)
+
+    def test_inline_example_answer_repair_and_revision(self):
+        if not (fixtures['TYPST'].is_file() or shutil.which('typst') or shutil.which('xelatex')):
+            self.skipTest('requires a PDF engine')
+        deck(self.input, [(1, shape('信号解码为比特流'))])
+        server, env = self.model()
+        example = dict(type='example', pages=[1], text='接收方如何拆封？')
+        responses = iter([plan([1]), json.dumps(dict(id=1, blocks=[example])),
+            json.dumps(dict(id=1, blocks=[dict(example, answer='  ')])),
+            json.dumps(dict(id=1, blocks=[dict(example, answer='从物理层开始。')])),
+            json.dumps(dict(id=1, passed=False, issues=[dict(type='unclear', page=1, block=1,
+                quote='信号解码为比特流', problem='步骤不全', suggestion='列出顺序',
+                replacement=dict(text=example['text'], answer='比特流、帧、分组、数据段、应用数据。'))]))])
+        server.content = lambda data: next(responses)
+        self.quick(0, 'private-quick-token\n', self.input, '--review', '--auto-repair', book=True, **env)
+        self.assertEqual(len(server.calls), 5)
+        review = json.loads(server.calls[-1][1]['messages'][1]['content'])
+        self.assertEqual(review['blocks'][0]['answer'], '从物理层开始。')
+        report = next(self.input.parent.glob('*.review.txt')).read_text(encoding='utf-8')
+        self.assertIn('修订后答案：比特流、帧', report)
+        if shutil.which('pdftotext'):
+            pdf = next(self.input.parent.glob('*.pdf'))
+            text = ''.join(subprocess.check_output(['pdftotext', '-enc', 'UTF-8', str(pdf), '-']).decode().split())
+            self.assertIn('接收方如何拆封？解答：比特流、帧、分组、数据段、应用数据。', text)
+            self.assertNotIn('本章自测', text)
+            self.assertNotIn('从物理层开始', text)
+
     def test_selective_revision_and_untrusted_feedback(self):
         if not (fixtures['TYPST'].is_file() or shutil.which('typst') or shutil.which('xelatex')):
             self.skipTest('requires a PDF engine')
